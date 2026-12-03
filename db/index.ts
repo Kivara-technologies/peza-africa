@@ -11,7 +11,9 @@ if (!process.env.DATABASE_URL) {
 }
 
 // `prepare: false` is required when using Supabase's connection pooler (pgbouncer / port 6543).
-const client = postgres(connectionString, { prepare: false });
+// Supabase rejects unencrypted connections; a local Postgres usually has no TLS.
+const isLocal = /@(localhost|127.0.0.1)[:/]/.test(connectionString);
+const client = postgres(connectionString, { prepare: false, ssl: isLocal ? false : "require" });
 
 export const db = drizzle(client, { schema });
 export * as schema from "./schema.js";
