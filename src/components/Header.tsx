@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Search, ShoppingCart, Bell, Wallet, Menu, X, Sparkles } from "lucide-react";
+import { Search, ShoppingCart, Bell, Wallet, Menu, X, Sparkles, User } from "lucide-react";
 import { useCart } from "@/App";
+import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { useLanguage } from "@/lib/i18n";
 
 export default function Header() {
   const navigate = useNavigate();
   const { count } = useCart();
+  const { user, isAuthenticated } = useAuth();
   const { t } = useLanguage();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -96,6 +98,13 @@ export default function Header() {
                 <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-peza-orange px-1 text-[10px] font-bold text-white ring-2 ring-white">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
+              )}
+            </button>
+            <button aria-label={isAuthenticated ? "My account" : "Sign in"} className={iconButton} onClick={() => navigate(isAuthenticated ? "/profile" : "/login")}>
+              {isAuthenticated ? (
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-peza-orange text-xs font-bold uppercase text-white">{(user?.name || user?.email)?.[0] ?? <User className="h-4 w-4" />}</span>
+              ) : (
+                <User className="h-5.5 w-5.5" />
               )}
             </button>
             <button aria-label={`Cart${count > 0 ? `, ${count} items` : ""}`} className={iconButton} onClick={() => navigate("/cart")}>

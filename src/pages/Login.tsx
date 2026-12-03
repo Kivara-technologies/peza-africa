@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { LogIn, UserPlus, ShieldCheck, WalletCards, Sparkles, Check } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -10,11 +11,21 @@ export default function Login() {
   // Honor RequireAuth's ?redirect=<path> so a signed-out visit to a
   // protected route lands back where the person meant to go, instead of
   // always bouncing to the home page.
-  const redirectPath = searchParams.get("redirect") || "/";
+  // Same-site paths only, so a crafted ?redirect= link cannot send people elsewhere.
+  const requestedPath = searchParams.get("redirect") ?? "";
+  const redirectPath = /^\/(?![/\\])/.test(requestedPath) ? requestedPath : "/";
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  // Wait for the server to accept the session (user), not just a saved token,
+  // so an expired session still gets the form instead of a redirect loop.
+  const signedIn = isAuthenticated && !!user;
   const isDemoMode = Boolean((supabase as any)?.isDemoMode);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ email: "", password: "", name: "" });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (signedIn) navigate(redirectPath, { replace: true });
+  }, [signedIn, redirectPath, navigate]);
 
   const handleSubmit = async () => {
     const email = form.email.trim().toLowerCase();
@@ -79,6 +90,10 @@ export default function Login() {
     });
     if (error) toast.error(error.message);
   };
+
+  if (isAuthenticated && (authLoading || signedIn)) {
+    return <div className="flex items-center justify-center py-24 text-peza-brown/60">Signing you in…</div>;
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
