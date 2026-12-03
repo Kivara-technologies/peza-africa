@@ -4,8 +4,9 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router.js";
 import { createContext } from "./trpc.js";
 import { paymentWebhookRoutes } from "./routers/paymentWebhook.js";
+import { whatsappRoutes } from "./routes/whatsapp.js";
+import { cronRoutes } from "./routes/cron.js";
 import { db, schema } from "../db/index.js";
-import { eq, and } from "drizzle-orm";
 
 export const app = new Hono().basePath("/api");
 const DEFAULT_ALLOWED_ORIGINS = ["https://www.peza.africa", "https://peza.africa", "https://shop.peza.africa"];
@@ -13,6 +14,8 @@ const envOrigins = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.t
 const allowedOrigins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]);
 app.use("/*", cors({ origin: (origin) => { if (!origin) return undefined; if (allowedOrigins.has(origin) || /^https:\/\/peza-africa-.*\.vercel\.app$/.test(origin)) return origin; return undefined; } }));
 app.route("/webhooks", paymentWebhookRoutes);
+app.route("/whatsapp", whatsappRoutes);
+app.route("/cron", cronRoutes);
 
 app.get("/market-prices/sync", async (c) => {
   const expected = process.env.PEZA_MARKET_CRON_SECRET;

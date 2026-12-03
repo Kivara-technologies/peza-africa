@@ -208,3 +208,5 @@ The app is already in a strong state for a launch-ready storefront with:
 - a working preview log-in path for early use
 
 You can proceed without waiting for perfect production Supabase credentials, then upgrade to full production auth and provider secrets later.
+
+> **Launch guide:** see docs/PEZA_PRELAUNCH.md (COD-only launch, env vars, WhatsApp setup, cron, smoke test).

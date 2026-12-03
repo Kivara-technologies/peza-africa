@@ -32,7 +32,9 @@ export function buildInfobipReply(raw: string, categories: Array<{ slug: string;
   return "I did not recognize that request. Reply MENU to see the store categories or send a product name like rice.";
 }
 
-async function processInfobipInboundMessage(body: any) {
+interface InfobipInbound { text?: string; from?: string; sender?: string; msisdn?: string; channel?: string; message?: { text?: string; type?: string } }
+
+async function processInfobipInboundMessage(body: InfobipInbound) {
   const text = String(body?.text ?? body?.message?.text ?? "").trim(); const sender = String(body?.from ?? body?.sender ?? body?.msisdn ?? ""); const channel = String(body?.channel ?? body?.message?.type ?? "sms").toLowerCase(); const payload = body ?? {};
   if (!text) return { ok: false, error: "Missing text body" };
   const categories: Array<{ slug: string; name: string }> = await db.select({ slug: schema.categories.slug, name: schema.categories.name }).from(schema.categories).orderBy(schema.categories.name);
@@ -56,7 +58,7 @@ paymentWebhookRoutes.post("/mobile-money", async (c) => {
     if (order.paymentMethod !== "AIRTEL" && order.paymentMethod !== "MTN" && order.paymentMethod !== "ZAMTEL") return c.json({ error: "Payment reference is not a mobile-money order" }, 400);
     if (order.status === "paid" || order.status === "processing" || order.status === "shipped" || order.status === "delivered") return c.json({ ok: true, note: "order already settled" });
     const succeeded = String(body.status).toUpperCase() === "SUCCESS";
-    const nextStatus = succeeded ? "processing" : "failed";
+    const nextStatus = succeeded ? "processing" : "cancelled";
 
     const result = await db.transaction(async (tx) => {
       const [updated] = await tx.update(schema.orders)

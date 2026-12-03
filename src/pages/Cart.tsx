@@ -4,24 +4,20 @@ import { useState } from "react";
 import { useCart } from "@/App";
 import { trpc } from "@/providers/trpc";
 import { toast } from "sonner";
+import { PAYMENT_METHODS, DEFAULT_PAYMENT_METHOD, COD_EXPLAINER, COMING_SOON_LABEL, MOBILE_MONEY_NOTE, SHIPPING_FEE_K, type PaymentMethod } from "../../shared/payments";
 
+import { formatK } from "@/lib/money";
 export default function Cart() {
   const navigate = useNavigate();
   const { items, removeItem, updateQuantity, total, count, clearCart } = useCart();
-  const [paymentMethod, setPaymentMethod] = useState<"AIRTEL" | "MTN" | "ZAMTEL" | "WALLET" | "CASH_ON_DELIVERY">("AIRTEL");
+  const [paymentMethod] = useState<PaymentMethod>(DEFAULT_PAYMENT_METHOD);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryPhone, setDeliveryPhone] = useState("");
   const [checkingOut, setCheckingOut] = useState(false);
 
   const createOrder = trpc.order.create.useMutation({
     onSuccess: () => {
-      toast.success(
-        paymentMethod === "WALLET"
-          ? "Order placed and paid from your wallet!"
-          : paymentMethod === "CASH_ON_DELIVERY"
-            ? "Order placed — pay cash when your delivery arrives."
-            : "Order placed — approve the payment prompt on your phone to confirm.",
-      );
+      toast.success("Order placed — pay cash when your delivery arrives.");
       clearCart();
       navigate("/orders");
     },
@@ -42,11 +38,11 @@ export default function Cart() {
   // Shown for the shopper's convenience only — the server recomputes every
   // price and total from the database, so this display total is never what
   // actually gets charged.
-  const shipping = count > 0 ? 150 : 0;
+  const shipping = count > 0 ? SHIPPING_FEE_K : 0;
   const grandTotal = total + shipping;
   const deliveryWindow = count > 0 ? "2-4 business days" : "Choose products";
 
-  const fmtK = (p: number) => `K${p.toLocaleString()}`;
+  const fmtK = formatK;
 
   const handleCheckout = () => {
     if (items.length === 0) return;
@@ -213,36 +209,31 @@ export default function Cart() {
               <p className="text-[11px] text-gray-400">Final total is confirmed by the server at checkout.</p>
             </div>
 
-            {/* Payment Methods */}
+            {/* Payment Methods: COD is the only active method at launch */}
             <div className="mt-5">
               <h3 className="text-sm font-bold text-peza-brown mb-3">Payment Method</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { key: "AIRTEL" as const, label: "Airtel Money" },
-                  { key: "MTN" as const, label: "MTN MoMo" },
-                  { key: "ZAMTEL" as const, label: "Zamtel Kwacha" },
-                  { key: "WALLET" as const, label: "Wallet" },
-                  { key: "CASH_ON_DELIVERY" as const, label: "Cash on Delivery" },
-                ].map((m) => (
-                  <button
-                    key={m.key}
-                    onClick={() => setPaymentMethod(m.key)}
-                    className={`py-2.5 px-3 rounded-lg text-sm font-semibold border-2 transition-all ${paymentMethod === m.key ? "border-peza-orange text-peza-orange bg-orange-50" : "border-peza-cream-dark text-gray-600 hover:border-peza-orange/50"}`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-1 gap-2">
+                {PAYMENT_METHODS.filter((m) => m.visible).map((m) => {
+                  const selected = paymentMethod === m.id && m.enabled;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={!m.enabled}
+                      aria-disabled={!m.enabled}
+                      aria-pressed={selected}
+                      className={`flex items-center justify-between py-2.5 px-3 rounded-lg text-sm font-semibold border-2 transition-all ${selected ? "border-peza-orange text-peza-orange bg-orange-50" : m.enabled ? "border-peza-cream-dark text-gray-600" : "border-peza-cream-dark text-gray-400 bg-gray-50 cursor-not-allowed"}`}
+                    >
+                      <span>{m.label}</span>
+                      {m.comingSoon && (
+                        <span className="rounded-full bg-gray-200 text-gray-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">{COMING_SOON_LABEL}</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-              {paymentMethod !== "WALLET" && paymentMethod !== "CASH_ON_DELIVERY" && (
-                <p className="text-[11px] text-gray-400 mt-2">
-                  You’ll get a payment prompt on your phone to approve after placing the order.
-                </p>
-              )}
-              {paymentMethod === "CASH_ON_DELIVERY" && (
-                <p className="text-[11px] text-gray-400 mt-2">
-                  Cash on delivery is available for local orders. Pay the driver or delivery agent on arrival.
-                </p>
-              )}
+              <p className="text-[11px] text-gray-500 mt-2">{COD_EXPLAINER}</p>
+              <p className="text-[11px] text-gray-400 mt-1">{MOBILE_MONEY_NOTE}</p>
             </div>
 
             <div className="mt-5 flex gap-3">

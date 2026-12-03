@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Calculator, Info } from "lucide-react";
 
+import { formatK } from "@/lib/money";
 interface Props {
   price: number;
   defaultMonths?: number;
@@ -23,7 +24,7 @@ export default function LaybyCalculator({ price, defaultMonths = 3 }: Props) {
       </div>
 
       <p className="text-xs text-purple-600 mb-3">
-        Pay K{monthly.toLocaleString()} per month for {months} months
+        Pay {formatK(monthly)} per month for {months} months
       </p>
 
       {/* Month Selector */}
@@ -43,19 +44,19 @@ export default function LaybyCalculator({ price, defaultMonths = 3 }: Props) {
       <div className="space-y-1.5 text-xs">
         <div className="flex justify-between">
           <span className="text-purple-600">Item Price</span>
-          <span className="font-semibold text-purple-800">K{price.toLocaleString()}</span>
+          <span className="font-semibold text-purple-800">{formatK(price)}</span>
         </div>
         <div className="flex justify-between">
           <span className="text-purple-600">Layby Fee (5%)</span>
-          <span className="font-semibold text-purple-800">K{fee.toLocaleString()}</span>
+          <span className="font-semibold text-purple-800">{formatK(fee)}</span>
         </div>
         <div className="flex justify-between">
           <span className="text-purple-600">Monthly Payment</span>
-          <span className="font-bold text-purple-800">K{monthly.toLocaleString()}</span>
+          <span className="font-bold text-purple-800">{formatK(monthly)}</span>
         </div>
         <div className="border-t border-purple-200 pt-1 flex justify-between">
           <span className="text-purple-600 font-medium">Total</span>
-          <span className="font-extrabold text-purple-800">K{(total + fee).toLocaleString()}</span>
+          <span className="font-extrabold text-purple-800">{formatK((total + fee))}</span>
         </div>
       </div>
 

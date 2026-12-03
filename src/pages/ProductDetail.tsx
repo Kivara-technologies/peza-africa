@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import LaybyCalculator from "@/components/LaybyCalculator";
 import WhatsAppButton from "@/components/WhatsAppButton";
 
+import { formatK } from "@/lib/money";
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ export default function ProductDetail() {
     );
   }
 
-  const fmtK = (p: string | number) => `K${Number(p).toLocaleString()}`;
+  const fmtK = formatK;
   const discount = (price: string, compare: string | null) => {
     if (!compare) return 0;
     return Math.round((Number(compare) - Number(price)) / Number(compare) * 100);
@@ -101,7 +102,7 @@ export default function ProductDetail() {
           <div className="mt-2 bg-purple-50 border border-purple-100 rounded-lg px-3 py-1.5 inline-flex items-center gap-2">
             <span className="text-sm">💳</span>
             <span className="text-xs font-semibold text-purple-700">
-              Chilimba: K{Math.ceil(Number(product.price) / product.laybyMonths).toLocaleString()}/mo × {product.laybyMonths}mo
+              Chilimba: {formatK(Math.ceil(Number(product.price) / product.laybyMonths))}/mo × {product.laybyMonths}mo
             </span>
           </div>
         )}
@@ -188,11 +189,8 @@ export default function ProductDetail() {
 
         {/* Payment Methods */}
         <div className="flex justify-center gap-6 mt-4 text-xs text-gray-500 font-medium">
-          <span>Zamtel Kwacha</span>
-          <span>Airtel Money</span>
-          <span>MTN MoMo</span>
-          <span>Wallet</span>
-          <span>Chilimba</span>
+          <span>Cash on Delivery</span>
+          <span className="text-gray-400">Airtel Money · MTN MoMo — Coming Soon</span>
         </div>
       </div>
     </div>

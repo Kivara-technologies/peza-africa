@@ -49,14 +49,14 @@ export function useAuth(options?: UseAuthOptions) {
     let mounted = true;
     let initialized = false;
 
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => {
       if (!mounted) return;
       initialized = true;
       setSession(data.session ?? null);
       setSessionLoading(false);
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event: string, nextSession: Session | null) => {
       if (!mounted) return;
       // The session state itself enables auth.me; don't immediately refetch it
       // from inside the auth callback, which can race the state update and keep

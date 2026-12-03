@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertCircle,
   ArrowRight,
   Bike,
   CheckCircle2,
-  ChevronRight,
   Clock3,
   FileCheck2,
   History,
@@ -13,7 +12,6 @@ import {
   MapPin,
   Navigation,
   Package,
-  Phone,
   RefreshCw,
   Route,
   ShieldCheck,
@@ -21,13 +19,12 @@ import {
   Wallet,
   Wifi,
   WifiOff,
-  XCircle,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
+import { formatK } from "@/lib/money";
 
-const money = (v: string | number | null | undefined) =>
-  `K${Number(v || 0).toLocaleString("en-ZM", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (v: string | number | null | undefined) => formatK(v, { decimals: 2 });
 
 function ErrorCard({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
@@ -242,7 +239,8 @@ export default function RiderDashboard() {
   const myDeliveries = deliveriesQuery.data || [];
   const history = historyQuery.data || [];
   const activeTrip = myDeliveries[0];
-  const completedToday = useMemo(() => history.filter((item) => new Date(item.createdAt).toDateString() === new Date().toDateString()).length, [history]);
+  const todayKey = new Date().toDateString();
+  const completedToday = history.filter((item) => new Date(item.createdAt).toDateString() === todayKey).length;
 
   const openNavigation = (lat: string | number | null | undefined, lng: string | number | null | undefined) => {
     if (lat === null || lat === undefined || lng === null || lng === undefined) {

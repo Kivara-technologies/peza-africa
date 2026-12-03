@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
 import { eq, desc, sql, and } from "drizzle-orm";
@@ -41,6 +42,10 @@ export const walletRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // Launch: no mobile-money provider is connected, so no prompt would ever be sent.
+      if (process.env.PEZA_ENABLE_WALLET_TOPUP !== "true") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Wallet top-ups with Airtel Money and MTN MoMo are coming soon." });
+      }
       const [tx] = await ctx.db
         .insert(schema.walletTransactions)
         .values({

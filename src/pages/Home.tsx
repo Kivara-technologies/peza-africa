@@ -45,7 +45,7 @@ const categoryIcon = (name: string, slug: string) => {
   return `${FLUENT_3D}/${code}_3d.png`;
 };
 
-function ProductRail({ title, products, onViewAll, icon }: { title: string; products: any[]; onViewAll: () => void; icon?: "flame" | "target" }) {
+function ProductRail({ title, products, onViewAll, icon }: { title: string; products: readonly any[]; onViewAll: () => void; icon?: "flame" | "target" }) {
   return (
     <section className="mt-5">
       <div className="flex items-center justify-between mb-2.5 px-3 sm:px-4">

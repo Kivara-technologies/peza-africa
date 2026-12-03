@@ -2,73 +2,11 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
-import { eq, desc, and, sql, inArray } from "drizzle-orm";
-import { toCents, mulCents, sumCents, fromCents } from "../lib/money.js";
-
-const orderItemInput = z.object({ productId: z.number(), quantity: z.number().int().positive() });
-const createOrderInput = z.object({
-  paymentMethod: z.enum(["AIRTEL", "MTN", "ZAMTEL", "WALLET", "CASH_ON_DELIVERY"]),
-  deliveryAddress: z.string().min(5, "Enter a delivery address"),
-  deliveryPhone: z.string().min(6, "Enter a contact phone number"),
-  deliveryLat: z.number().optional(),
-  deliveryLng: z.number().optional(),
-  items: z.array(orderItemInput).min(1),
-});
-type CreateOrderInput = z.infer<typeof createOrderInput>;
-const SHIPPING_FEE_CENTS = 150 * 100;
+import { eq, desc, inArray } from "drizzle-orm";
+import { createOrderInput, placeOrderWithRetry } from "../lib/placeOrder.js";
+import { dispatchNow } from "../lib/outbox.js";
 
 function requireAdmin(role: string) { if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin account required" }); }
-function generateOrderNumber(): string { const rand = Math.random().toString(36).slice(2, 8).toUpperCase(); return `ORD-${Date.now().toString(36).toUpperCase()}${rand}`; }
-
-async function placeOrder(ctx: { db: any; user: { id: string; role: string } }, input: CreateOrderInput) {
-  return ctx.db.transaction(async (tx: any) => {
-    // Aggregate duplicate cart lines before validating/decrementing stock.
-    const quantities = new Map<number, number>();
-    for (const item of input.items) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
-    const productIds = [...quantities.keys()];
-
-    const products = await tx.select().from(schema.products).where(inArray(schema.products.id, productIds)).for("update");
-    const productById = new Map<number, (typeof products)[number]>(products.map((p: (typeof products)[number]) => [p.id, p]));
-
-    for (const [productId, quantity] of quantities) {
-      const product = productById.get(productId);
-      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: `Product ${productId} not found` });
-      if (product.stock < quantity) throw new TRPCError({ code: "BAD_REQUEST", message: `Only ${product.stock} left of "${product.name}" — reduce the quantity` });
-    }
-
-    const lineItems = [...quantities].map(([productId, quantity]) => {
-      const product = productById.get(productId)!;
-      const totalCentsForLine = mulCents(product.price, quantity);
-      return { productId: product.id, productName: product.name, productImage: product.image, price: product.price, quantity, totalCents: totalCentsForLine, total: fromCents(totalCentsForLine) };
-    });
-    const subtotalCents = sumCents(lineItems.map((li) => li.totalCents));
-    const shippingCents = subtotalCents > 0 ? SHIPPING_FEE_CENTS : 0;
-    const totalCents = subtotalCents + shippingCents;
-
-    if (input.paymentMethod === "WALLET") {
-      const [balanceRow] = await tx.select({ balance: sql<string>`coalesce(sum(${schema.walletTransactions.amount}), 0)` }).from(schema.walletTransactions).where(and(eq(schema.walletTransactions.userId, ctx.user.id), eq(schema.walletTransactions.status, "completed")));
-      const balanceCents = toCents(balanceRow?.balance ?? "0");
-      if (balanceCents < totalCents) throw new TRPCError({ code: "BAD_REQUEST", message: `Insufficient wallet balance (K${fromCents(balanceCents)} available, K${fromCents(totalCents)} required)` });
-    }
-
-    const orderNumber = generateOrderNumber();
-    const isMobileMoney = ["AIRTEL", "MTN", "ZAMTEL"].includes(input.paymentMethod);
-    const [order] = await tx.insert(schema.orders).values({
-      userId: ctx.user.id, orderNumber, subtotal: fromCents(subtotalCents), shipping: fromCents(shippingCents), discount: "0", total: fromCents(totalCents),
-      paymentMethod: input.paymentMethod, paymentReference: isMobileMoney ? orderNumber : null,
-      deliveryAddress: input.deliveryAddress, deliveryPhone: input.deliveryPhone, deliveryLat: input.deliveryLat?.toString(), deliveryLng: input.deliveryLng?.toString(),
-      status: input.paymentMethod === "WALLET" ? "paid" : input.paymentMethod === "CASH_ON_DELIVERY" ? "processing" : "pending",
-    }).returning();
-
-    await tx.insert(schema.orderItems).values(lineItems.map(({ totalCents: _totalCents, ...li }) => ({ orderId: order.id, ...li })));
-    for (const [productId, quantity] of quantities) await tx.update(schema.products).set({ stock: sql`${schema.products.stock} - ${quantity}` }).where(eq(schema.products.id, productId));
-
-    if (input.paymentMethod === "WALLET") await tx.insert(schema.walletTransactions).values({ userId: ctx.user.id, amount: `-${fromCents(totalCents)}`, type: "payment", status: "completed", description: `Order ${orderNumber}` });
-
-    await tx.insert(schema.notifications).values({ userId: ctx.user.id, type: "order", title: "Order placed", message: input.paymentMethod === "WALLET" ? `Your order ${orderNumber} has been paid from your wallet.` : input.paymentMethod === "CASH_ON_DELIVERY" ? `Your order ${orderNumber} is confirmed — pay cash when it arrives.` : `Your order ${orderNumber} is pending ${input.paymentMethod} payment confirmation.` });
-    return order;
-  });
-}
 
 export const orderRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
@@ -81,12 +19,10 @@ export const orderRouter = router({
   }),
 
   create: protectedProcedure.input(createOrderInput).mutation(async ({ ctx, input }) => {
-    const MAX_ATTEMPTS = 3; let lastError: unknown;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      try { return await placeOrder(ctx, input); }
-      catch (err: any) { const isUniqueViolation = err?.code === "23505" || /order_number/i.test(String(err?.message ?? "")); if (!isUniqueViolation) throw err; lastError = err; }
-    }
-    throw lastError instanceof Error ? lastError : new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not place order" });
+    const order = await placeOrderWithRetry(ctx, input, { channel: "web" });
+    // Best effort: tell vendors/ops/buyer now. Failures stay queued for the retry cron.
+    await dispatchNow();
+    return order;
   }),
 
   confirmOrder: protectedProcedure.input(z.object({ orderId: z.number(), note: z.string().optional() })).mutation(async ({ ctx, input }) => {

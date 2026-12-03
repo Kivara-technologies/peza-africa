@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { Users, Plus, LogIn, CheckCircle2, Clock } from "lucide-react";
 
+import { formatK } from "@/lib/money";
 type Tab = "mine" | "discover" | "create";
 
 export default function Chilimba() {
@@ -45,7 +46,7 @@ export default function Chilimba() {
   const contributeMutation = trpc.chilimba.contribute.useMutation({
     onSuccess: (res) => {
       if (res.roundComplete) {
-        toast.success(`Round complete! K${res.payoutAmount?.toLocaleString()} paid out.`);
+        toast.success(`Round complete! ${formatK(res.payoutAmount)} paid out.`);
       } else {
         toast.success("Contribution recorded — waiting on other members");
       }
@@ -55,7 +56,7 @@ export default function Chilimba() {
     onError: (err) => toast.error(err.message || "Couldn't contribute"),
   });
 
-  const fmtK = (n: number | string) => `K${Number(n).toLocaleString()}`;
+  const fmtK = formatK;
 
   if (!authLoading && !isAuthenticated) {
     return (

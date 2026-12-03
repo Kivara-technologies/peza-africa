@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { Package, ChevronRight, ShieldCheck, MapPin } from "lucide-react";
 
+import { formatK } from "@/lib/money";
 const statusColors: Record<string, string> = {
   pending: "bg-amber-50 text-amber-700",
   paid: "bg-teal-50 text-teal-700",
@@ -18,7 +19,7 @@ export default function Orders() {
   const { data: orders } = trpc.order.list.useQuery();
 
   const filtered = filter === "all" ? orders : orders?.filter((o) => o.status === filter);
-  const fmtK = (p: string | number) => `K${Number(p).toLocaleString()}`;
+  const fmtK = formatK;
 
   const filters = ["all", "pending", "paid", "processing", "shipped", "delivered"];
 

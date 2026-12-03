@@ -4,6 +4,7 @@ import { Wallet as WalletIcon, Plus, Send, Download, CreditCard, ArrowDownLeft, 
 import { trpc } from "@/providers/trpc";
 import { toast } from "sonner";
 
+import { formatK } from "@/lib/money";
 export default function Wallet() {
   const navigate = useNavigate();
   const [showTopUp, setShowTopUp] = useState(false);
@@ -26,7 +27,7 @@ export default function Wallet() {
   });
 
   const balance = Number(balanceData?.balance || 0);
-  const fmtK = (p: number) => `K${p.toLocaleString()}`;
+  const fmtK = formatK;
 
   const quickAmounts = [500, 1000, 2000, 5000];
 
@@ -51,7 +52,7 @@ export default function Wallet() {
 
         <div className="flex justify-around mt-6">
           {[
-            { icon: Plus, label: "Top Up", action: () => setShowTopUp(true) },
+            { icon: Plus, label: "Top Up (soon)", action: () => toast.info("Wallet top-ups with Airtel Money and MTN MoMo are coming soon. Pay with Cash on Delivery for now.") },
             { icon: Send, label: "Send", action: () => navigate("/chat") },
             { icon: Download, label: "Receive", action: () => toast.info("Share your PEZA wallet details from the chat to receive funds.") },
             { icon: CreditCard, label: "Pay", action: () => navigate("/shop") },

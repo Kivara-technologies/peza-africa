@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const marketPriceSchema = z.object({
   category: z.string().min(1),

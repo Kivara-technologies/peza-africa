@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { Eye, EyeOff, MessageCircle, ShoppingCart, Star, Truck, CheckCircle, AlertCircle } from "lucide-react";
 import { useCart } from "@/App";
 
+import { formatK } from "@/lib/money";
 interface Product {
   id: number;
   name: string;
@@ -29,7 +30,7 @@ export default function PremiumProductCard({ product, variant = "grid" }: Props)
   const { addItem } = useCart();
   const [showReal, setShowReal] = useState(false);
 
-  const fmtK = (p: string | number) => `K${Number(p).toLocaleString()}`;
+  const fmtK = formatK;
   const discount = (price: string, compare: string | null) => {
     if (!compare || Number(compare) <= Number(price)) return 0;
     return Math.round(((Number(compare) - Number(price)) / Number(compare)) * 100);
@@ -104,7 +105,7 @@ export default function PremiumProductCard({ product, variant = "grid" }: Props)
 
         {monthly > 0 && (
           <div className="mt-2 bg-purple-50 border border-purple-100 rounded-lg px-2 py-1">
-            <span className="text-[10px] font-semibold text-purple-700">Pay from K{monthly.toLocaleString()}/mo × {product.laybyMonths}mo</span>
+            <span className="text-[10px] font-semibold text-purple-700">Pay from {formatK(monthly)}/mo × {product.laybyMonths}mo</span>
           </div>
         )}
 
