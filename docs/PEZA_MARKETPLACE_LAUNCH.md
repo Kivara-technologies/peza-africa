@@ -80,7 +80,7 @@ The calculator contains route estimates for major Lusaka routes and standard/ove
 
 ## 7. Market prices
 
-Vercel Cron calls `/api/cron/market-prices` daily at 05:00 UTC, using `CRON_SECRET`. Fuel comes from ERB and exchange rates from Currency-API. FRA buying prices are set by hand in `server/lib/marketPrices.ts` each season.
+Vercel Cron calls `/api/cron/market-prices` daily at 05:00 UTC, using `CRON_SECRET`. Fuel comes from ERB and exchange rates from Currency-API. FRA buying prices and Nutri Feeds prices are set by hand in `server/lib/marketPrices.ts`.
 
 **Important:** PEZA should connect this feed to a verified licensed/contracted Zambia price provider. Do not silently scrape an illustrative website and label it as official live data.
 

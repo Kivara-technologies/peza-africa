@@ -1,7 +1,7 @@
 import { db, schema } from "../../db/index.js";
 
 /** One published price. `item` + `category` identify the row that gets replaced. */
-export interface PriceRow { category: "commodities" | "fuel" | "currency"; item: string; value: number; price: string; source: string; asOf: Date }
+export interface PriceRow { category: "commodities" | "inputs" | "fuel" | "currency"; item: string; value: number; price: string; source: string; asOf: Date }
 
 const kwacha = (n: number) => `K${n.toFixed(2)}`;
 
@@ -46,6 +46,19 @@ export const fraPrices: PriceRow[] = [
   { category: "commodities", item: "Paddy rice (40kg)", value: 300, price: "K300.00", source: "FRA 2026 buying price", asOf: FRA_ANNOUNCED },
 ];
 
+/**
+ * Nutri Feeds has no price feed. These are its Lusaka prices effective 3 Nov 2026,
+ * as listed at https://agrizambia.com/nutri-feeds-price-list-zambia/. Update by hand.
+ */
+export const feedPrices: PriceRow[] = ([
+  ["Broiler starter feed (50kg)", 626],
+  ["Broiler grower feed (50kg)", 598],
+  ["Broiler finisher feed (50kg)", 582],
+  ["Layer mash (50kg)", 465],
+  ["Village chicken feed (25kg)", 217],
+  ["Pig grower pellets (50kg)", 462],
+] as const).map(([item, value]) => ({ category: "inputs", item, value, price: kwacha(value), source: "Nutri Feeds, Lusaka", asOf: new Date("2026-11-03T00:00:00Z") }));
+
 /** Movement since the last published price; sample rows (no source) don't count. */
 export function movement(value: number, previous?: { price: string; change: string; isUp: boolean | null; source: string | null }): { change: string; isUp: boolean | null } {
   const before = previous?.source ? Number(previous.price.replace(/[^\d.]/g, "")) : 0;
@@ -62,7 +75,7 @@ export async function syncMarketPrices({ dryRun = false } = {}) {
     get("https://www.erb.org.zm/").then(async (r) => parseErbFuel(await r.text(), new Date())),
     get("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json").then(async (r) => parseRates(await r.json())),
   ]);
-  const rows = [...fraPrices, ...results.flatMap((r) => (r.status === "fulfilled" ? r.value : []))];
+  const rows = [...fraPrices, ...feedPrices, ...results.flatMap((r) => (r.status === "fulfilled" ? r.value : []))];
   const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []));
   if (errors.length) console.error("[market-prices]", errors.join("; "));
   if (dryRun) return { updated: 0, errors, rows };
