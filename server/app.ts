@@ -37,5 +37,10 @@ app.get("/market-prices/sync", async (c) => {
   return c.json({ success: true, updated, updatedAt: new Date().toISOString() });
 });
 
-app.all("/trpc/*", (c) => fetchRequestHandler({ endpoint: "/api/trpc", req: c.req.raw, router: appRouter, createContext: () => createContext(c.req.raw) }));
+app.all("/trpc/*", (c) => fetchRequestHandler({ endpoint: "/api/trpc", req: c.req.raw, router: appRouter, createContext: () => createContext(c.req.raw), onError: ({ path, error }) => {
+  if (error.code !== "INTERNAL_SERVER_ERROR") return;
+  // Drizzle wraps the driver error; log only its code and message, never query params.
+  const root = (error.cause?.cause ?? error.cause) as { code?: string; message?: string } | undefined;
+  console.error(`[trpc] ${path}: ${root?.code ?? ""} ${root?.message ?? "unknown error"}`);
+} }));
 app.get("/health", (c) => c.json({ ok: true }));
