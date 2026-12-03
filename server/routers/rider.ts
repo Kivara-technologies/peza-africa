@@ -21,7 +21,7 @@ export const riderRouter = router({
     await ctx.db.insert(schema.riderApplications).values({ userId: ctx.user.id, vehicleType: "To be provided", serviceArea: "To be provided", notes: "Application started from rider onboarding; details require completion." });
     return { status: "pending" as const, message: "Rider application submitted for PEZA review." };
   }),
-  apply: protectedProcedure.input(applicationInput).mutation(async ({ ctx, input }) => {
+  submitApplication: protectedProcedure.input(applicationInput).mutation(async ({ ctx, input }) => {
     if (ctx.user.role === "rider") return { status: "approved" as const, message: "Your account is already an approved rider." };
     const existing = await ctx.db.select().from(schema.riderApplications).where(eq(schema.riderApplications.userId, ctx.user.id)).limit(1);
     if (existing[0]?.status === "pending") return { status: "pending" as const, message: "Your rider application is already under review." };
