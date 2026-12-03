@@ -22,9 +22,9 @@ function mapProduct(p: any): Product {
   };
 }
 
-export default function Shop() {
+export default function Shop({ category }: { category?: string }) {
   const [searchParams] = useSearchParams();
-  const [activeCat, setActiveCat] = useState(searchParams.get("cat") || "all");
+  const [activeCat, setActiveCat] = useState(category || searchParams.get("cat") || "all");
   const [search, setSearch] = useState(searchParams.get("q") || "");
   const [sort, setSort] = useState<Sort>("newest");
   const [showFilters, setShowFilters] = useState(false);

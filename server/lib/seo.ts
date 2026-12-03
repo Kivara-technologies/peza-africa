@@ -1,0 +1,122 @@
+import { formatK } from "../../src/lib/money.js";
+import { SHIPPING_FEE_K, isPaymentMethodEnabled } from "../../shared/payments.js";
+
+export const SITE = "https://shop.peza.africa";
+export const CATEGORIES: Record<string, string> = {
+  electronics: "Electronics", home: "Home & Living", fashion: "Fashion", groceries: "Groceries",
+  auto: "Auto Parts", beauty: "Beauty", "baby-kids": "Baby & Kids", agro: "Agro & Farming",
+};
+// Add a city only when its page has its own content (see section 1).
+export const CITIES: Record<string, string> = {};
+export const PUBLIC_PAGES: Record<string, string> = {
+  shop: "Shop All Products", "market-prices": "Market Prices in Zambia Today", jobs: "Jobs in Zambia",
+  suppliers: "Suppliers", shipping: "Delivery Costs in Zambia", about: "About Us",
+};
+const PRIVATE_PAGES = new Set(["cart", "orders", "wallet", "chat", "profile", "vendor", "settings", "language", "notifications", "login", "track", "rider", "admin", "chilimba"]);
+// Set this once your return policy is published, e.g. 7.
+const RETURN_DAYS: number | null = null;
+
+export interface SeoProduct { id: number; name: string; slug: string | null; price: string | number; image: string; stock: number; categorySlug: string | null; vendor: string }
+export interface Page { status: number; title: string; description: string; path: string; ogTitle?: string; ogDescription?: string; image?: string; noindex?: boolean; jsonLd?: object[] }
+
+/** Changes by itself when Airtel Money and MTN MoMo are switched on in shared/payments.ts. */
+export function payText(): string {
+  const mobile = [isPaymentMethodEnabled("AIRTEL") && "Airtel Money", isPaymentMethodEnabled("MTN") && "MTN MoMo"].filter(Boolean);
+  return mobile.length ? `Pay with ${mobile.join(" or ")}` : "Pay cash on delivery";
+}
+/** The first option that fits; the last one is cut if none do. */
+function fit(max: number, ...options: string[]): string {
+  const last = options[options.length - 1];
+  return options.find((o) => o.length <= max) ?? `${last.slice(0, max - 1).trimEnd()}…`;
+}
+const title = (...o: string[]) => fit(59, ...o);
+const description = (...o: string[]) => fit(154, ...o);
+
+export const isDemo = (p: Pick<SeoProduct, "slug">) => !!p.slug?.startsWith("demo-");
+
+/** 1200 x 630 JPEG for link previews. */
+export function ogImage(url: string): string {
+  const u = new URL(url, SITE);
+  if (u.hostname === "images.unsplash.com") u.search = "?w=1200&h=630&fit=crop&fm=jpg&q=70";
+  return u.href;
+}
+
+const breadcrumbs = (...items: [string, string][]) => ({
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: items.map(([name, path], i) => ({ "@type": "ListItem", position: i + 1, name, item: SITE + path })),
+});
+
+export function productPage(p: SeoProduct): Page {
+  const price = formatK(p.price), path = `/product/${p.id}`, inStock = p.stock > 0, stock = inStock ? "In stock" : "Out of stock";
+  const category = p.categorySlug ? CATEGORIES[p.categorySlug] : undefined;
+  return {
+    status: 200, path, noindex: isDemo(p), image: ogImage(p.image),
+    title: title(`${p.name} Price in Zambia: ${price} | Peza`, `${p.name} Price in Zambia: ${price}`, `${p.name}: ${price} | Peza`, `${price} ${p.name}`),
+    description: description(`Buy ${p.name} in Zambia for ${price}. ${stock}. ${payText()}. Order online or on WhatsApp, no app needed.`, `${p.name}, ${price}. ${stock}. ${payText()}.`),
+    ogTitle: title(`${p.name} – ${price}`, `${price} – ${p.name}`),
+    ogDescription: `${stock}. ${payText()}. Tap to order.`,
+    jsonLd: [
+      {
+        "@context": "https://schema.org", "@type": "Product", name: p.name, image: [ogImage(p.image)], sku: String(p.id),
+        offers: {
+          "@type": "Offer", url: SITE + path, price: Number(p.price).toFixed(2), priceCurrency: "ZMW",
+          availability: `https://schema.org/${inStock ? "InStock" : "OutOfStock"}`,
+          seller: { "@type": "Organization", name: p.vendor },
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            shippingRate: { "@type": "MonetaryAmount", value: SHIPPING_FEE_K, currency: "ZMW" },
+            shippingDestination: { "@type": "DefinedRegion", addressCountry: "ZM" },
+          },
+          ...(RETURN_DAYS && { hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy", applicableCountry: "ZM",
+            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow", merchantReturnDays: RETURN_DAYS,
+          } }),
+        },
+      },
+      breadcrumbs(["Home", "/"], ...(category ? [[category, `/${p.categorySlug}`] as [string, string]] : []), [p.name, path]),
+    ],
+  };
+}
+
+/** Every page except the homepage and products. */
+export function staticPage(path: string): Page {
+  const slug = path.split("/")[0];
+  const base = { status: 200, path: `/${path}` };
+  if (path === slug && CATEGORIES[slug]) {
+    const name = CATEGORIES[slug];
+    return { ...base, title: title(`${name} Prices in Zambia | Shop Online | Peza`), jsonLd: [breadcrumbs(["Home", "/"], [name, `/${slug}`])],
+      description: description(`Compare ${name.toLowerCase()} prices in Kwacha from local sellers in Zambia. ${payText()}. Order online or on WhatsApp.`) };
+  }
+  if (path === slug && CITIES[slug]) {
+    const city = CITIES[slug];
+    return { ...base, title: title(`Online Shopping in ${city}, Zambia | Peza`), jsonLd: [breadcrumbs(["Home", "/"], [city, `/${slug}`])],
+      description: description(`Shop phones, fashion, groceries and more in ${city}. ${payText()}. Order online or on WhatsApp, no app needed.`) };
+  }
+  if (PUBLIC_PAGES[path]) return { ...base, title: title(`${PUBLIC_PAGES[path]} | Peza`), description: description(`${PUBLIC_PAGES[path]}. Peza is Zambia's online marketplace, with prices in Kwacha from local sellers.`) };
+  if (PRIVATE_PAGES.has(slug)) return { ...base, title: "Peza Shop", description: "Peza, Zambia's online marketplace.", noindex: true };
+  return { ...base, status: 404, title: "Page not found | Peza", description: "This page does not exist.", noindex: true };
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export function renderHead(p: Page): string {
+  const url = SITE + p.path, image = p.image ?? `${SITE}/og-home.jpg`;
+  const meta = (key: "name" | "property", name: string, content: string) => `<meta ${key}="${name}" content="${esc(content)}" />`;
+  return [
+    `<title>${esc(p.title)}</title>`,
+    meta("name", "description", p.description),
+    p.noindex ? meta("name", "robots", "noindex") : `<link rel="canonical" href="${esc(url)}" />`,
+    meta("property", "og:type", "website"), meta("property", "og:site_name", "Peza"), meta("property", "og:locale", "en_GB"),
+    meta("property", "og:url", url), meta("property", "og:title", p.ogTitle ?? p.title), meta("property", "og:description", p.ogDescription ?? p.description),
+    meta("property", "og:image", image), meta("property", "og:image:width", "1200"), meta("property", "og:image:height", "630"),
+    meta("name", "twitter:card", "summary_large_image"),
+    ...(p.jsonLd ?? []).map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`),
+  ].join("\n");
+}
+
+/** Swap the homepage tags in the built index.html for this page's own. */
+export function injectHead(html: string, head: string): string {
+  return html
+    .replace(/<title>[\s\S]*?<\/title>|<meta (?:name="(?:description|keywords|robots|twitter:[^"]*)"|property="og:[^"]*")[^>]*>|<link rel="canonical"[^>]*>|<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")
+    .replace("</head>", () => `${head}\n</head>`);
+}

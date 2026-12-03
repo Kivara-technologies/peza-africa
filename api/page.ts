@@ -1,0 +1,28 @@
+import { eq } from "drizzle-orm";
+import { db, schema } from "../db/index.js";
+import { CATEGORIES, injectHead, productPage, renderHead, staticPage } from "../server/lib/seo.js";
+
+export const config = { runtime: "nodejs" };
+let shell: string | undefined; // index.html, kept for the life of this deployment
+
+export async function GET(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = (url.searchParams.get("path") ?? url.pathname).replace(/^\/+|\/+$/g, "");
+  if (!shell) {
+    const res = await fetch(new URL("/index.html", url), { headers: { cookie: req.headers.get("cookie") ?? "" } }); // cookie: previews are sign-in protected
+    if (!res.ok) return new Response("Temporarily unavailable", { status: 503 });
+    shell = await res.text();
+  }
+  // /shop?cat=fashion is the same page as /fashion.
+  const cat = url.searchParams.get("cat") ?? "";
+  let page = staticPage(path === "shop" && CATEGORIES[cat] ? cat : path);
+  const id = Number(path.match(/^product\/(\d{1,9})$/)?.[1]);
+  if (id) {
+    const [product] = await db.select().from(schema.products).where(eq(schema.products.id, id)).limit(1);
+    if (product) page = productPage(product);
+  }
+  return new Response(injectHead(shell, renderHead(page)), {
+    status: page.status,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=600, stale-while-revalidate=86400" },
+  });
+}
