@@ -85,7 +85,7 @@ export default function RiderDashboard() {
     refetchInterval: 15000,
     retry: 2,
   });
-  const apply = trpc.rider.apply.useMutation({
+  const apply = trpc.rider.submitApplication.useMutation({
     onSuccess: async (result) => {
       toast.success(result.message);
       await applicationQuery.refetch();
