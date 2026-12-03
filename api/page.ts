@@ -18,8 +18,14 @@ export async function GET(req: Request): Promise<Response> {
   let page = staticPage(path === "shop" && CATEGORIES[cat] ? cat : path);
   const id = Number(path.match(/^product\/(\d{1,9})$/)?.[1]);
   if (id) {
-    const [product] = await db.select().from(schema.products).where(eq(schema.products.id, id)).limit(1);
-    if (product) page = productPage(product);
+    try {
+      const [product] = await db.select().from(schema.products).where(eq(schema.products.id, id)).limit(1);
+      if (product) page = productPage(product);
+    } catch (e) {
+      // The shop still opens, and 503 tells Google to come back rather than drop the page.
+      console.error("[page] product lookup failed:", e instanceof Error ? e.name : e);
+      return new Response(shell, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
   }
   return new Response(injectHead(shell, renderHead(page)), {
     status: page.status,
