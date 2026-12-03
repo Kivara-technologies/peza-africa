@@ -6,6 +6,7 @@
     { "source": "/api/(.*)", "destination": "/api/[...path]" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
+  "crons": [{ "path": "/api/cron/market-prices", "schedule": "0 5 * * *" }],
   "functions": {
     "api/[...path].ts": { "maxDuration": 30 }
   }

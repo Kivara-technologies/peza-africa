@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 const processBatch = vi.fn();
 vi.mock("../lib/outbox.js", () => ({ processBatch: (...a: unknown[]) => processBatch(...a) }));
+vi.mock("../lib/marketPrices.js", () => ({ syncMarketPrices: vi.fn() }));
 
 const { cronRoutes, cronAuthorized } = await import("./cron.js");
 

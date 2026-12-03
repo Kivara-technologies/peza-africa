@@ -80,39 +80,7 @@ The calculator contains route estimates for major Lusaka routes and standard/ove
 
 ## 7. Market prices
 
-The application now supports a daily JSON market-price feed. Configure:
-
-- `PEZA_MARKET_PRICES_API_URL`
-- `PEZA_MARKET_CRON_SECRET`
-
-The endpoint is:
-
-`GET /api/market-prices/sync`
-
-with header:
-
-`x-peza-cron-secret: <secret>`
-
-Accepted payload:
-
-```json
-{
-  "prices": [
-    {
-      "category": "commodities",
-      "item": "Maize (50kg)",
-      "price": 340,
-      "change": "+2.4%",
-      "isUp": true,
-      "market": "Soweto, Lusaka",
-      "unit": "ZMW",
-      "source": "verified-provider"
-    }
-  ]
-}
-```
-
-The GitHub Actions workflow runs daily at 05:00 UTC and can also be triggered manually. Add `PEZA_MARKET_CRON_SECRET` to GitHub repository Actions secrets and the same value to Vercel environment variables.
+Vercel Cron calls `/api/cron/market-prices` daily at 05:00 UTC, using `CRON_SECRET`. Fuel comes from ERB and exchange rates from Currency-API. FRA buying prices are set by hand in `server/lib/marketPrices.ts` each season.
 
 **Important:** PEZA should connect this feed to a verified licensed/contracted Zambia price provider. Do not silently scrape an illustrative website and label it as official live data.
 
@@ -138,8 +106,7 @@ Apply migrations in order using the Supabase migration workflow.
 Required production secrets include the existing Supabase/database variables plus:
 
 ```text
-PEZA_MARKET_PRICES_API_URL=https://<verified-price-provider>/prices
-PEZA_MARKET_CRON_SECRET=<long-random-secret>
+CRON_SECRET=<long-random-secret>
 ```
 
 Never expose `SUPABASE_SERVICE_ROLE_KEY`, database credentials, payment secrets, Resend API keys, or the cron secret to browser code.

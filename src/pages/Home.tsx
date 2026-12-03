@@ -114,7 +114,7 @@ export default function Home() {
   const { data: babyKids } = trpc.product.list.useQuery({ category: "baby-kids", sort: "rating", limit: 12 });
   const { data: agro } = trpc.product.list.useQuery({ category: "agro", sort: "newest", limit: 12 });
   const { data: auto } = trpc.product.list.useQuery({ category: "auto", sort: "rating", limit: 12 });
-  const { data: marketData } = trpc.market.list.useQuery({ category: "commodities" });
+  const { data: marketData } = trpc.market.list.useQuery();
 
   useEffect(() => {
     const timer = setInterval(() => setBannerIdx((i) => (i + 1) % banners.length), 5000);
@@ -248,7 +248,7 @@ export default function Home() {
         <div className="flex items-center justify-between mb-2.5"><h3 className="text-lg font-extrabold text-slate-800">Market Prices</h3><button onClick={() => navigate("/market-prices")} className="text-peza-orange text-sm font-bold flex items-center gap-1">All prices <ChevronRight className="w-4 h-4" /></button></div>
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <table className="w-full"><thead><tr className="border-b border-slate-200"><th className="text-left text-[10px] text-slate-400 font-bold uppercase tracking-wider px-4 py-2">Item</th><th className="text-right text-[10px] text-slate-400 font-bold uppercase tracking-wider px-4 py-2">Price</th><th className="text-right text-[10px] text-slate-400 font-bold uppercase tracking-wider px-4 py-2">Change</th></tr></thead>
-            <tbody>{marketData?.slice(0, 4).map((m) => <tr key={m.id} className="border-b border-slate-200 last:border-0"><td className="text-xs font-medium text-slate-700 px-4 py-2.5">{m.item}</td><td className="text-xs font-bold text-slate-800 text-right px-4 py-2.5">{m.price}</td><td className={`text-xs font-bold text-right px-4 py-2.5 ${m.isUp === true ? "text-peza-green" : m.isUp === false ? "text-peza-red" : "text-slate-500"}`}>{m.change}</td></tr>)}</tbody>
+            <tbody>{marketData?.slice(0, 5).map((m) => <tr key={m.id} className="border-b border-slate-200 last:border-0"><td className="text-xs font-medium text-slate-700 px-4 py-2.5">{m.item}</td><td className="text-xs font-bold text-slate-800 text-right px-4 py-2.5">{m.price}</td><td className={`text-xs font-bold text-right px-4 py-2.5 ${m.isUp === true ? "text-peza-green" : m.isUp === false ? "text-peza-red" : "text-slate-500"}`}>{m.change}</td></tr>)}</tbody>
           </table>
         </div>
       </section>

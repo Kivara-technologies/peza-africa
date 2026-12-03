@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { timingSafeEqual } from "node:crypto";
 import { processBatch } from "../lib/outbox.js";
+import { syncMarketPrices } from "../lib/marketPrices.js";
 
 /** Constant-time check of `Authorization: Bearer <CRON_SECRET>`. */
 export function cronAuthorized(authHeader: string | null | undefined, secret: string | undefined): boolean {
@@ -12,16 +13,21 @@ export function cronAuthorized(authHeader: string | null | undefined, secret: st
 
 export const cronRoutes = new Hono();
 
-async function run(c: Context) {
+const guarded = (name: string, job: (c: Context) => Promise<object>) => async (c: Context) => {
   const secret = process.env.CRON_SECRET;
   if (!secret) return c.json({ error: "CRON_SECRET is not configured" }, 500); // fail closed
   if (!cronAuthorized(c.req.header("authorization"), secret)) return c.json({ error: "Unauthorized" }, 401);
   try {
-    return c.json(await processBatch({ batchSize: 20 }));
+    return c.json(await job(c));
   } catch (e) {
-    console.error("[cron] retry-queue failed:", e instanceof Error ? e.message : e);
-    return c.json({ error: "Retry run failed" }, 500);
+    console.error(`[cron] ${name} failed:`, e instanceof Error ? e.message : e);
+    return c.json({ error: `${name} run failed` }, 500);
   }
-}
-cronRoutes.get("/retry-queue", run);
-cronRoutes.post("/retry-queue", run);
+};
+
+const retryQueue = guarded("retry-queue", () => processBatch({ batchSize: 20 }));
+cronRoutes.get("/retry-queue", retryQueue);
+cronRoutes.post("/retry-queue", retryQueue);
+
+// ?dry=1 reports what would be published without saving it.
+cronRoutes.get("/market-prices", guarded("market-prices", (c) => syncMarketPrices({ dryRun: c.req.query("dry") === "1" })));
