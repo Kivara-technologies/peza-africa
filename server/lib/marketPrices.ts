@@ -63,7 +63,8 @@ export const feedPrices: PriceRow[] = ([
 export function movement(value: number, previous?: { price: string; change: string; isUp: boolean | null; source: string | null }): { change: string; isUp: boolean | null } {
   const before = previous?.source ? Number(previous.price.replace(/[^\d.]/g, "")) : 0;
   if (!previous || !before) return { change: "", isUp: null };
-  const percent = ((value - before) / before) * 100;
+  // Saved prices are rounded to ngwee, so compare like with like.
+  const percent = ((Number(value.toFixed(2)) - before) / before) * 100;
   // Unchanged: keep showing the last real movement.
   if (Math.abs(percent) < 0.05) return { change: previous.change, isUp: previous.isUp };
   return { change: `${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`, isUp: percent > 0 };
