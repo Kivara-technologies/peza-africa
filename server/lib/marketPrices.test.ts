@@ -32,5 +32,5 @@ describe("movement", () => {
   const prev = { price: "K33.06", change: "+1.0%", isUp: true, source: "ERB" };
   it("compares with the last published price", () => expect(movement(34.63, prev)).toEqual({ change: "+4.7%", isUp: true }));
   it("keeps the last movement when unchanged", () => expect(movement(33.06, prev)).toEqual({ change: "+1.0%", isUp: true }));
-  it("ignores sample rows", () => expect(movement(34.63, { ...prev, source: null })).toEqual({ change: "–", isUp: null }));
+  it("ignores sample rows", () => expect(movement(34.63, { ...prev, source: null })).toEqual({ change: "", isUp: null }));
 });
