@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { canApply, refusalReason, rollupOrderStatus, vendorShareStatus, buyerStatusNotice, BUYER_TEMPLATES } from "./fulfilment.js";
+import { canApply, isMultiSellerOrder, readyForPickup, refusalReason, rollupOrderStatus, vendorShareStatus, buyerStatusNotice, BUYER_TEMPLATES } from "./fulfilment.js";
 
-const base = { orderStatus: "processing", riderAssigned: false, isCashOnDelivery: true, cashCollected: false };
+const base = { orderStatus: "processing", riderAssigned: false, isMultiSeller: false, isCashOnDelivery: true, cashCollected: false };
 
 describe("item transitions", () => {
   it("packs only pending items, ships pending or packed, delivers only shipped", () => {
@@ -75,5 +75,19 @@ describe("buyerStatusNotice", () => {
     const n = buyerStatusNotice({ orderId: 1, orderNumber: "ORD-1", total: "433", newStatus: "delivered", buyerPhone: null, isCashOnDelivery: true });
     expect(n.templateName).toBe(BUYER_TEMPLATES.delivered);
     expect(n.templateParams?.fallbackText).toMatch(/delivered/);
+  });
+});
+
+describe("delivery rule", () => {
+  it("lets a single seller deliver, sends multi-seller orders to a rider", () => {
+    expect(isMultiSellerOrder(["a", "a"])).toBe(false);
+    expect(isMultiSellerOrder(["a", "b"])).toBe(true);
+    expect(isMultiSellerOrder(["a", null])).toBe(true);
+    expect(refusalReason({ ...base, isMultiSeller: true, action: "ship", myItemStatuses: ["packed"] })).toMatch(/other sellers/);
+    expect(refusalReason({ ...base, isMultiSeller: true, action: "pack", myItemStatuses: ["pending"] })).toBeNull();
+  });
+  it("is ready for pickup once every seller has packed", () => {
+    expect(readyForPickup([{ fulfillmentStatus: "packed", vendorId: "a" }, { fulfillmentStatus: "pending", vendorId: "b" }])).toBe(false);
+    expect(readyForPickup([{ fulfillmentStatus: "packed", vendorId: "a" }, { fulfillmentStatus: "pending", vendorId: null }])).toBe(true);
   });
 });

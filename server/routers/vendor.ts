@@ -5,7 +5,7 @@ import { router, protectedProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
 import { enqueue, dispatchNow } from "../lib/outbox.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
-import { VENDOR_ACTIONS, canApply, targetStatus, refusalReason, rollupOrderStatus, vendorShareStatus, buyerStatusNotice } from "../lib/fulfilment.js";
+import { VENDOR_ACTIONS, isMultiSellerOrder, canApply, targetStatus, refusalReason, rollupOrderStatus, vendorShareStatus, buyerStatusNotice } from "../lib/fulfilment.js";
 
 const productInput = z.object({ name: z.string().min(1, "Product name is required"), description: z.string().optional(), price: z.number().positive("Price must be greater than 0"), comparePrice: z.number().positive().optional(), image: z.string().url("Image must be a valid URL"), categorySlug: z.string().min(1, "Category is required"), whatsappNumber: z.string().optional(), laybyMonths: z.number().int().positive().optional(), stock: z.number().int().min(0).default(10) });
 const SALES_STATUSES = ["paid", "processing", "shipped", "delivered"] as const;
@@ -55,7 +55,7 @@ export const vendorRouter = router({
     const filter = input?.filter ?? "open";
     const rows = await ctx.db.select({
       itemId: schema.orderItems.id, productName: schema.orderItems.productName, productImage: schema.orderItems.productImage, quantity: schema.orderItems.quantity, total: schema.orderItems.total, fulfillmentStatus: schema.orderItems.fulfillmentStatus,
-      orderId: schema.orders.id, orderNumber: schema.orders.orderNumber, orderStatus: schema.orders.status, paymentMethod: schema.orders.paymentMethod, paymentStatus: schema.orders.paymentStatus, deliveryAddress: schema.orders.deliveryAddress, deliveryPhone: schema.orders.deliveryPhone, riderId: schema.orders.riderId, createdAt: schema.orders.createdAt,
+      orderId: schema.orders.id, orderNumber: schema.orders.orderNumber, orderStatus: schema.orders.status, orderTotal: schema.orders.total, shipping: schema.orders.shipping, paymentMethod: schema.orders.paymentMethod, paymentStatus: schema.orders.paymentStatus, deliveryAddress: schema.orders.deliveryAddress, deliveryPhone: schema.orders.deliveryPhone, riderId: schema.orders.riderId, createdAt: schema.orders.createdAt,
       buyerName: schema.profiles.name,
     }).from(schema.orderItems)
       .innerJoin(schema.products, eq(schema.products.id, schema.orderItems.productId))
@@ -64,17 +64,26 @@ export const vendorRouter = router({
       .where(and(eq(schema.products.vendorId, ctx.user.id), inArray(schema.orders.status, ["pending", ...SALES_STATUSES])))
       .orderBy(desc(schema.orders.createdAt)).limit(500);
 
+    // Which sellers are in each order decides who delivers (see isMultiSellerOrder).
+    const orderIds = [...new Set(rows.map((r) => r.orderId))];
+    const sellerRows = orderIds.length ? await ctx.db.select({ orderId: schema.orderItems.orderId, vendorId: schema.products.vendorId }).from(schema.orderItems).innerJoin(schema.products, eq(schema.products.id, schema.orderItems.productId)).where(inArray(schema.orderItems.orderId, orderIds)) : [];
+    const sellersByOrder = new Map<number, (string | null)[]>();
+    for (const r of sellerRows) sellersByOrder.set(r.orderId, [...(sellersByOrder.get(r.orderId) ?? []), r.vendorId]);
+
     type Row = (typeof rows)[number];
     const byOrder = new Map<number, Row[]>();
     for (const r of rows) byOrder.set(r.orderId, [...(byOrder.get(r.orderId) ?? []), r]);
     const orders = [...byOrder.values()].map((items) => {
       const o = items[0];
       const myStatus = vendorShareStatus(items.map((i) => i.fulfillmentStatus));
+      const myTotal = items.reduce((sum, i) => sum + Number(i.total), 0);
+      const isMultiSeller = isMultiSellerOrder(sellersByOrder.get(o.orderId) ?? []);
       return {
         orderId: o.orderId, orderNumber: o.orderNumber, orderStatus: o.orderStatus, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus,
         isCashOnDelivery: o.paymentMethod === COD, deliveryAddress: o.deliveryAddress, deliveryPhone: o.deliveryPhone, buyerName: o.buyerName ?? "Customer",
-        riderAssigned: !!o.riderId, createdAt: o.createdAt, myStatus,
-        myTotal: items.reduce((sum, i) => sum + Number(i.total), 0),
+        riderAssigned: !!o.riderId, createdAt: o.createdAt, myStatus, myTotal, isMultiSeller,
+        // Single seller delivers and collects everything, delivery fee included. Otherwise the rider collects.
+        deliveryFee: Number(o.shipping), collectAmount: isMultiSeller ? null : Number(o.orderTotal),
         items: items.map((i) => ({ id: i.itemId, productName: i.productName, productImage: i.productImage, quantity: i.quantity, total: Number(i.total), fulfillmentStatus: i.fulfillmentStatus })),
       };
     });
@@ -98,7 +107,7 @@ export const vendorRouter = router({
         .from(schema.orderItems).innerJoin(schema.products, eq(schema.products.id, schema.orderItems.productId)).where(eq(schema.orderItems.orderId, order.id));
       const mine = allItems.filter((i) => i.vendorId === ctx.user.id);
       const isCashOnDelivery = order.paymentMethod === COD;
-      const reason = refusalReason({ action: input.action, orderStatus: order.status, riderAssigned: !!order.riderId, isCashOnDelivery, cashCollected: !!input.cashCollected, myItemStatuses: mine.map((i) => i.fulfillmentStatus) });
+      const reason = refusalReason({ action: input.action, orderStatus: order.status, riderAssigned: !!order.riderId, isMultiSeller: isMultiSellerOrder(allItems.map((i) => i.vendorId)), isCashOnDelivery, cashCollected: !!input.cashCollected, myItemStatuses: mine.map((i) => i.fulfillmentStatus) });
       if (reason) throw new TRPCError({ code: mine.length ? "BAD_REQUEST" : "FORBIDDEN", message: reason });
 
       const moving = mine.filter((i) => canApply(input.action, i.fulfillmentStatus));

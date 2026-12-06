@@ -113,10 +113,17 @@ export default function VendorOrders() {
                   ))}
                 </ul>
 
-                <div className="flex justify-between text-sm font-bold border-t border-gray-100 mt-2 pt-2">
-                  <span className="text-peza-brown">Your share{o.isCashOnDelivery ? " · Pay on delivery" : ""}</span>
-                  <span className="text-peza-orange">{formatK(o.myTotal)}</span>
-                </div>
+                {o.collectAmount !== null ? (
+                  <div className="border-t border-gray-100 mt-2 pt-2 text-sm space-y-0.5">
+                    <div className="flex justify-between text-gray-500"><span>Delivery fee (yours if you deliver)</span><span>{formatK(o.deliveryFee)}</span></div>
+                    <div className="flex justify-between font-bold"><span className="text-peza-brown">{o.isCashOnDelivery ? "Collect from customer" : "Order total"}</span><span className="text-peza-orange">{formatK(o.collectAmount)}</span></div>
+                  </div>
+                ) : (
+                  <div className="flex justify-between text-sm font-bold border-t border-gray-100 mt-2 pt-2">
+                    <span className="text-peza-brown">Your items</span>
+                    <span className="text-peza-orange">{formatK(o.myTotal)}</span>
+                  </div>
+                )}
 
                 <div className="mt-2 space-y-1 text-xs text-gray-500">
                   {o.deliveryAddress && <p className="flex gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />{o.deliveryAddress}</p>}
@@ -125,7 +132,8 @@ export default function VendorOrders() {
                       {wa ? <a href={wa} target="_blank" rel="noreferrer" className="text-green-600 font-semibold">{o.deliveryPhone} · WhatsApp</a> : o.deliveryPhone}
                     </p>
                   )}
-                  {o.riderAssigned && <p className="flex gap-1.5 items-center text-blue-600"><Bike className="w-3.5 h-3.5" />A PEZA rider is delivering this order.</p>}
+                  {o.riderAssigned ? <p className="flex gap-1.5 items-center text-blue-600"><Bike className="w-3.5 h-3.5" />A PEZA rider is delivering this order.</p>
+                    : o.isMultiSeller && o.myStatus !== "delivered" && <p className="flex gap-1.5 items-center text-blue-600"><Bike className="w-3.5 h-3.5" />Has items from other sellers. Pack yours and a PEZA rider will collect them and deliver everything in one trip.</p>}
                 </div>
 
                 {!canAct && <p className="mt-3 text-xs text-gray-400">You can start packing once PEZA confirms this order.</p>}
@@ -134,7 +142,7 @@ export default function VendorOrders() {
                   <div className="mt-3 rounded-xl bg-amber-50 p-3 space-y-2">
                     <label className="flex items-start gap-2 text-sm text-peza-brown">
                       <input type="checkbox" checked={cashChecked} onChange={(e) => setCashChecked(e.target.checked)} className="mt-1" />
-                      I have received {formatK(o.myTotal)} from the customer (cash or mobile money).
+                      I have received {formatK(o.collectAmount ?? o.myTotal)} from the customer (cash or mobile money).
                     </label>
                     <div className="flex gap-2">
                       <button disabled={!cashChecked || busy} onClick={() => run(o.orderId, "deliver", true)} className="flex-1 bg-green-600 text-white text-sm font-bold py-2 rounded-lg disabled:opacity-50">Confirm delivered</button>
@@ -143,13 +151,14 @@ export default function VendorOrders() {
                   </div>
                 ) : canAct && (
                   <div className="mt-3 flex flex-wrap gap-2">
+                    {o.myStatus === "packed" && (o.isMultiSeller || o.riderAssigned) && <p className="text-xs text-teal-700 font-semibold">Packed. Waiting for the PEZA rider.</p>}
                     {o.myStatus === "pending" && (
                       <button disabled={busy} onClick={() => run(o.orderId, "pack")} className="flex-1 min-w-[8rem] flex items-center justify-center gap-1.5 bg-peza-orange text-white text-sm font-bold py-2 rounded-lg disabled:opacity-60"><PackageCheck className="w-4 h-4" /> Mark packed</button>
                     )}
-                    {(o.myStatus === "pending" || o.myStatus === "packed") && !o.riderAssigned && (
+                    {(o.myStatus === "pending" || o.myStatus === "packed") && !o.riderAssigned && !o.isMultiSeller && (
                       <button disabled={busy} onClick={() => run(o.orderId, "ship")} className={`flex-1 min-w-[8rem] flex items-center justify-center gap-1.5 text-sm font-bold py-2 rounded-lg disabled:opacity-60 ${o.myStatus === "packed" ? "bg-peza-orange text-white" : "border border-peza-orange text-peza-orange"}`}><Truck className="w-4 h-4" /> I'm delivering it</button>
                     )}
-                    {o.myStatus === "shipped" && !o.riderAssigned && (
+                    {o.myStatus === "shipped" && !o.riderAssigned && !o.isMultiSeller && (
                       <button disabled={busy} onClick={() => (o.isCashOnDelivery ? setConfirmingCash(o.orderId) : run(o.orderId, "deliver"))} className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 text-white text-sm font-bold py-2 rounded-lg disabled:opacity-60"><CheckCircle2 className="w-4 h-4" /> Mark delivered</button>
                     )}
                   </div>

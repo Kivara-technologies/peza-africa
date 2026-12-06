@@ -43,17 +43,20 @@ export function refusalReason(args: {
   action: VendorAction;
   orderStatus: string;
   riderAssigned: boolean;
+  /** Items from more than one seller (or from PEZA itself): a PEZA rider delivers. */
+  isMultiSeller: boolean;
   isCashOnDelivery: boolean;
   cashCollected: boolean;
   myItemStatuses: string[];
 }): string | null {
-  const { action, orderStatus, riderAssigned, isCashOnDelivery, cashCollected, myItemStatuses } = args;
+  const { action, orderStatus, riderAssigned, isMultiSeller, isCashOnDelivery, cashCollected, myItemStatuses } = args;
   if (myItemStatuses.length === 0) return "None of the items in this order are yours.";
   if (!(ACTIONABLE_ORDER_STATUSES as readonly string[]).includes(orderStatus)) {
     if (orderStatus === "pending") return "This order hasn't been confirmed yet. Wait for it to move to Processing.";
     return `This order is ${orderStatus} and can't be changed.`;
   }
   if (riderAssigned && action !== "pack") return "A PEZA rider is delivering this order. Mark your items packed so the rider can collect them.";
+  if (isMultiSeller && action !== "pack") return "This order has items from other sellers, so a PEZA rider delivers it in one trip. Mark your items packed and the rider will collect them.";
   const blocked = myItemStatuses.filter((s) => !canApply(action, s));
   if (blocked.length === myItemStatuses.length) {
     const label = { pack: "packed", ship: "shipped", deliver: "delivered" }[action];
@@ -106,4 +109,21 @@ export function buyerStatusNotice(args: {
     templateName: BUYER_TEMPLATES[newStatus],
     templateParams: { params: [orderNumber, amount], fallbackText: newStatus === "shipped" ? shippedText : deliveredText },
   };
+}
+
+/**
+ * Delivery rule: one seller -> that seller may deliver and collects the full
+ * order total (items + delivery fee). Several sellers, or any PEZA-stocked item
+ * (no vendor) -> a PEZA rider collects from each seller and delivers once, and
+ * the delivery fee is the rider's.
+ */
+export function isMultiSellerOrder(vendorIds: (string | null)[]): boolean {
+  if (vendorIds.length === 0) return false;
+  if (vendorIds.some((v) => v === null)) return true;
+  return new Set(vendorIds).size > 1;
+}
+
+/** A rider may only claim once every seller has packed. PEZA-stocked items (no vendor) are packed by ops and never block. */
+export function readyForPickup(items: { fulfillmentStatus: string; vendorId: string | null }[]): boolean {
+  return items.every((i) => i.vendorId === null || i.fulfillmentStatus !== "pending");
 }
