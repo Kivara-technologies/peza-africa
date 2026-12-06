@@ -62,6 +62,16 @@ export default function Orders() {
                   {order.items.map((i) => `${i.productName} x${i.quantity}`).join(", ")}
                 </p>
               )}
+              {(order.status === "paid" || order.status === "processing" || order.status === "shipped") && order.items.length > 1 && (() => {
+                const moving = order.items.filter((i) => i.fulfillmentStatus === "shipped" || i.fulfillmentStatus === "delivered").length;
+                const packed = order.items.filter((i) => i.fulfillmentStatus === "packed").length;
+                if (!moving && !packed) return null;
+                return (
+                  <p className="text-xs font-semibold text-blue-600 mb-2">
+                    {moving ? `${moving} of ${order.items.length} items on the way` : `${packed} of ${order.items.length} items packed`}
+                  </p>
+                );
+              })()}
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-gray-500">
