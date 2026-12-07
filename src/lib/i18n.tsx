@@ -17,6 +17,26 @@ export const LANGUAGES: { code: LanguageCode; label: string; nativeLabel: string
 // in the app — do not hardcode new copy directly in components.
 const dictionary = {
   en: {
+    // PEZA Opportunities. Bemba and Nyanja versions still to be written by native
+    // speakers; until then t() falls back to these English strings.
+    "opps.nav.discover": "Discover",
+    "opps.nav.jobs": "Jobs",
+    "opps.nav.gigs": "Gigs",
+    "opps.nav.internships": "Internships",
+    "opps.nav.learning": "Learning",
+    "opps.nav.business": "Business",
+    "opps.nav.applications": "My applications",
+    "opps.nav.profile": "My profile",
+    "opps.hero.eyebrow": "PEZA Opportunities",
+    "opps.hero.title": "Find work, skills and income across Zambia.",
+    "opps.hero.subtitle": "Jobs, gigs, internships, scholarships and business funding. Free to use, always. No fees to apply.",
+    "opps.scam.title": "Never pay to get a job",
+    "opps.scam.body": "Genuine employers do not charge application, interview, training, medical or uniform fees. If anyone asks for money, airtime or your PIN, stop and report the listing.",
+    "opps.scam.link": "How to spot a fake job",
+    "opps.error.title": "Something went wrong",
+    "opps.error.body": "We couldn't load opportunities. Check your connection and try again.",
+    "opps.error.retry": "Try again",
+
     "nav.home": "Home",
     "nav.categories": "Categories",
     "nav.cart": "Cart",

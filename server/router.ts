@@ -15,6 +15,10 @@ import { riderRouter } from "./routers/rider.js";
 import { importerRouter } from "./routers/importer.js";
 import { adminRouter } from "./routers/admin.js";
 import { storiesRouter } from "./routers/stories.js";
+import { opportunitiesRouter } from "./routers/opportunities.js";
+import { employerRouter } from "./routers/employer.js";
+import { oppAdminRouter } from "./routers/oppAdmin.js";
+import { assistantRouter } from "./routers/assistant.js";
 
 export const appRouter = router({
   auth: authRouter,
@@ -33,6 +37,10 @@ export const appRouter = router({
   importer: importerRouter,
   admin: adminRouter,
   stories: storiesRouter,
+  opps: opportunitiesRouter,
+  employer: employerRouter,
+  oppAdmin: oppAdminRouter,
+  assistant: assistantRouter,
 });
 
 export type AppRouter = typeof appRouter;
