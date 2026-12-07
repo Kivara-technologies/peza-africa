@@ -9,7 +9,7 @@
 -- policies, so the public Supabase REST API can neither read nor write them.
 --
 -- Money: USD amounts are numeric(14,2). Never store floats.
--- Safe to re-run.
+-- Safe to re-run. Applied to production 2026-12-07 at the owner's request (Supabase migration 0024_suppliers_hub).
 
 -- ── Suppliers: from a directory row to a real account ────────────────────────
 -- The legacy columns stay. `verified` (a bare boolean nobody had to prove)
