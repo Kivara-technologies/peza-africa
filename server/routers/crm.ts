@@ -12,6 +12,11 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
 });
 type DbLike = { execute: (query: SQL) => Promise<unknown> };
 async function rows<T>(db: DbLike, query: SQL): Promise<T[]> { return (await db.execute(query)) as unknown as T[]; }
+const crmProcedure = adminProcedure.use(async ({ ctx, next }) => {
+ const [state] = await rows<{ installed: boolean }>(ctx.db, sql\`select to_regclass('public.crm_leads') is not null as installed\`);
+ if (!state?.installed) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "CRM schema is not installed. Apply the reviewed CRM migration in this environment first." });
+ return next();
+});
 const channel = z.enum(["whatsapp","phone","email","facebook","instagram","tiktok","website"]);
 const leadType = z.enum(["seller","buyer","both"]);
 const evidenceType = z.enum(["web_form","double_opt_in","inbound_keyword","signed_form","recorded_call","api_callback","user_request","admin_record","other"]);
@@ -37,7 +42,7 @@ function makeDedupeKey(input: { businessName?: string; country: string; province
 }
 
 export const crmRouter = router({
- overview: adminProcedure.query(async ({ ctx }) => {
+ overview: crmProcedure.query(async ({ ctx }) => {
   const [r] = await rows<Record<string, number>>(ctx.db, sql`
    select (select count(*)::int from crm_leads) as total,
     (select count(*)::int from crm_leads where lead_type in ('seller','both')) as sellers,
@@ -49,7 +54,7 @@ export const crmRouter = router({
   `);
   return r ?? { total:0,sellers:0,buyers:0,qualified:0,contactable:0,converted:0,open_opportunities:0 };
  }),
- listLeads: adminProcedure.input(z.object({ ...page, type: leadType.optional(), status: z.enum(["researched","qualified","contactable","engaged","converted","disqualified","suppressed"]).optional(), search: z.string().trim().max(100).optional() })).query(async ({ ctx,input }) => {
+ listLeads: crmProcedure.input(z.object({ ...page, type: leadType.optional(), status: z.enum(["researched","qualified","contactable","engaged","converted","disqualified","suppressed"]).optional(), search: z.string().trim().max(100).optional() })).query(async ({ ctx,input }) => {
   const typeFilter = input.type ? sql`and l.lead_type=${input.type}` : sql``;
   const statusFilter = input.status ? sql`and l.lifecycle_status=${input.status}` : sql``;
   const term = input.search ? `%${input.search.replace(/[%_\\\\]/g,"\\\\$&")}%` : null;
@@ -64,7 +69,7 @@ export const crmRouter = router({
    order by l.created_at desc limit ${input.limit} offset ${input.offset}
   `);
  }),
-  getLead: adminProcedure.input(z.object({ leadId: z.string().uuid() })).query(async ({ ctx, input }) => {
+  getLead: crmProcedure.input(z.object({ leadId: z.string().uuid() })).query(async ({ ctx, input }) => {
     const [lead] = await rows(ctx.db, sql`select id,lead_type as "leadType",lifecycle_status as status,business_name as "businessName",
       contact_name as "contactName",category,description,country,province,district,town,website,notes,
       created_at as "createdAt",updated_at as "updatedAt" from crm_leads where id=${input.leadId}`);
@@ -86,7 +91,7 @@ export const crmRouter = router({
     return { lead, sources, identities, consents, scores, activities, opportunities };
   }),
 
- createLead: adminProcedure.input(z.object({
+ createLead: crmProcedure.input(z.object({
   leadType,businessName:z.string().trim().max(200).optional(),contactName:z.string().trim().max(160).optional(),
   category:z.string().trim().max(120).optional(),description:z.string().trim().max(1000).optional(),
   country:z.string().trim().min(2).max(80).default("Zambia"),province:z.string().trim().max(100).optional(),
@@ -120,21 +125,21 @@ export const crmRouter = router({
    return {id:lead.id,created:true};
   });
  }),
- reviewSource: adminProcedure.input(z.object({sourceId:z.string().uuid(),decision:z.enum(["approved","rejected"])})).mutation(async ({ctx,input})=>{
+ reviewSource: crmProcedure.input(z.object({sourceId:z.string().uuid(),decision:z.enum(["approved","rejected"])})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string;leadId:string}>(ctx.db,sql`update lead_sources set use_review_status=${input.decision},reviewed_by=${ctx.user.id},reviewed_at=now() where id=${input.sourceId} returning id,lead_id as "leadId"`);
   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead source not found"});
   await ctx.db.execute(sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,summary,metadata)
    values(${r.leadId},'human',${ctx.user.id},'source_added',${`Source use review: ${input.decision}`},${JSON.stringify({sourceId:r.id,decision:input.decision})}::jsonb)`);
   return {reviewed:true};
  }),
- updateLeadStatus: adminProcedure.input(z.object({leadId:z.string().uuid(),status:z.enum(["researched","qualified","contactable","engaged","converted","disqualified","suppressed"])})).mutation(async ({ctx,input})=>{
+ updateLeadStatus: crmProcedure.input(z.object({leadId:z.string().uuid(),status:z.enum(["researched","qualified","contactable","engaged","converted","disqualified","suppressed"])})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string;previous:string}>(ctx.db,sql`update crm_leads set lifecycle_status=${input.status},updated_at=now() where id=${input.leadId} returning id,lifecycle_status as previous`);
   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead not found"});
   await ctx.db.execute(sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,summary,metadata)
    values(${input.leadId},'human',${ctx.user.id},'status_changed',${`Lead status set to ${input.status}`},${JSON.stringify({status:input.status})}::jsonb)`);
   return {updated:true};
  }),
- recordConsent: adminProcedure.input(z.object({leadId:z.string().uuid(),identityId:z.string().uuid(),channel,purpose:z.enum(["marketing","transactional","service_updates","research"]),
+ recordConsent: crmProcedure.input(z.object({leadId:z.string().uuid(),identityId:z.string().uuid(),channel,purpose:z.enum(["marketing","transactional","service_updates","research"]),
   eventStatus:z.enum(["granted","revoked"]),evidenceType,evidenceReference:z.string().trim().min(3).max(500),notes:z.string().trim().max(1000).optional()})).mutation(async ({ctx,input})=>{
   if(input.eventStatus==="granted" && !["web_form","double_opt_in","inbound_keyword","signed_form","recorded_call","api_callback"].includes(input.evidenceType))
    throw new TRPCError({code:"BAD_REQUEST",message:"A consent grant requires affirmative opt-in evidence"});
@@ -149,10 +154,10 @@ export const crmRouter = router({
    return {id:event.id,recorded:true};
   });
  }),
- marketingEligibility: adminProcedure.input(z.object({identityId:z.string().uuid(),channel})).query(async ({ctx,input}) =>
+ marketingEligibility: crmProcedure.input(z.object({identityId:z.string().uuid(),channel})).query(async ({ctx,input}) =>
   checkMarketingConsent(ctx.db,input.identityId,input.channel)
  ),
- recordScore: adminProcedure.input(z.object({leadId:z.string().uuid(),score:z.number().min(0).max(100),confidence:z.enum(["low","medium","high"]).default("medium"),factors:z.record(z.string(),z.unknown()).default({}),scoringVersion:z.string().trim().min(1).max(80)})).mutation(async ({ctx,input})=>{
+ recordScore: crmProcedure.input(z.object({leadId:z.string().uuid(),score:z.number().min(0).max(100),confidence:z.enum(["low","medium","high"]).default("medium"),factors:z.record(z.string(),z.unknown()).default({}),scoringVersion:z.string().trim().min(1).max(80)})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string}>(ctx.db,sql`insert into lead_scores(lead_id,score,confidence,factors,scoring_version,scored_by)
    select id,${input.score},${input.confidence},${JSON.stringify(input.factors)}::jsonb,${input.scoringVersion},${ctx.user.id} from crm_leads where id=${input.leadId} returning id`);
   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead not found"});
@@ -160,13 +165,13 @@ export const crmRouter = router({
    values(${input.leadId},'human',${ctx.user.id},'score_recorded','Lead score recorded',${JSON.stringify({score:input.score,confidence:input.confidence,scoringVersion:input.scoringVersion})}::jsonb)`);
   return {id:r.id};
  }),
- addActivity: adminProcedure.input(z.object({leadId:z.string().uuid(),activityType:z.enum(["note_added","handoff"]),channel:z.enum(["whatsapp","phone","email","facebook","instagram","tiktok","website","internal"]).default("internal"),summary:z.string().trim().min(2).max(1000),metadata:z.record(z.string(),z.unknown()).default({})})).mutation(async ({ctx,input})=>{
+ addActivity: crmProcedure.input(z.object({leadId:z.string().uuid(),activityType:z.enum(["note_added","handoff"]),channel:z.enum(["whatsapp","phone","email","facebook","instagram","tiktok","website","internal"]).default("internal"),summary:z.string().trim().min(2).max(1000),metadata:z.record(z.string(),z.unknown()).default({})})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string}>(ctx.db,sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,channel,summary,metadata)
    select id,'human',${ctx.user.id},${input.activityType},${input.channel},${input.summary},${JSON.stringify(input.metadata)}::jsonb from crm_leads where id=${input.leadId} returning id`);
   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead not found"});
   return {id:r.id};
  }),
- createOpportunity: adminProcedure.input(z.object({leadId:z.string().uuid(),title:z.string().trim().min(2).max(200),estimatedValue:z.number().nonnegative().optional(),currency:z.enum(["ZMW","USD"]).default("ZMW"),nextActionAt:z.string().datetime().optional()})).mutation(async ({ctx,input})=>{
+ createOpportunity: crmProcedure.input(z.object({leadId:z.string().uuid(),title:z.string().trim().min(2).max(200),estimatedValue:z.number().nonnegative().optional(),currency:z.enum(["ZMW","USD"]).default("ZMW"),nextActionAt:z.string().datetime().optional()})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string}>(ctx.db,sql`insert into sales_opportunities(lead_id,title,estimated_value,currency,owner_id,next_action_at)
    select id,${input.title},${input.estimatedValue??null},${input.currency},${ctx.user.id},${input.nextActionAt?new Date(input.nextActionAt):null}
    from crm_leads where id=${input.leadId} returning id`);
