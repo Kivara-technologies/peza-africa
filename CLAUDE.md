@@ -59,7 +59,7 @@ api/                  Vercel serverless entry points
 - Time zone `Africa/Lusaka`: store UTC, display local. Mobile-first (test at 375 px), plain short English, and every
   empty state gives a next step.
 
-## Suppliers Hub invariants (`shared/trade.ts`, `server/routers/trade.ts`, migration 0023)
+## Suppliers Hub invariants (`shared/trade.ts`, `server/routers/trade.ts`, migration 0024)
 
 - **Verification tiers:** `unverified` → `tier_1_registered` → `tier_2_exporter` → `tier_3_audited`. Only an admin
   approving a `supplier_verifications` row raises a tier. Tier 2 needs an export licence number, tier 3 an audit

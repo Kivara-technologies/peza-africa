@@ -243,7 +243,7 @@ create table if not exists trade_order_events (
 );
 create index if not exists idx_trade_order_events_order on trade_order_events(order_id, created_at);
 
-create or replace function trade_order_events_append_only() returns trigger language plpgsql as $$
+create or replace function trade_order_events_append_only() returns trigger language plpgsql set search_path = '' as $$
 begin
   raise exception 'trade_order_events is append-only';
 end $$;
