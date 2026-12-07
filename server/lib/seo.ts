@@ -1,13 +1,14 @@
 import { formatK } from "../../src/lib/money.js";
 import { SHIPPING_FEE_K, isPaymentMethodEnabled } from "../../shared/payments.js";
 import { SEO_CATEGORIES } from "../../shared/seoCategories.js";
+import { DEPARTMENTS, type Department } from "../../shared/opportunities.js";
 
 export const SITE = "https://shop.peza.africa";
 export const CATEGORIES: Record<string, string> = SEO_CATEGORIES;
 // Add a city only when its page has its own content (see section 1).
 export const CITIES: Record<string, string> = {};
 export const PUBLIC_PAGES: Record<string, string> = {
-  shop: "Shop All Products", "market-prices": "Market Prices in Zambia Today", jobs: "Jobs in Zambia",
+  shop: "Shop All Products", "market-prices": "Market Prices in Zambia Today",
   suppliers: "Suppliers", shipping: "Delivery Costs in Zambia", about: "About Us", stories: "PEZA Stories: Zambian Business Tips & Buying Guides",
 };
 const PRIVATE_PAGES = new Set(["cart", "orders", "wallet", "chat", "profile", "vendor", "settings", "language", "notifications", "login", "track", "rider", "admin", "chilimba"]);
@@ -77,8 +78,91 @@ export function productPage(p: SeoProduct): Page {
   };
 }
 
+// PEZA Opportunities. Listing and employer pages are filled in from the database in api/page.ts.
+const OPP_TITLES: Record<Department, [string, string]> = {
+  jobs: ["Jobs in Zambia", "Find full-time, part-time and contract jobs across all 10 provinces of Zambia. Free to apply, never pay a fee."],
+  gigs: ["Gigs & Side Hustles in Zambia", "Casual work, short tasks and extra income near you in Zambia. Every gig is checked by a person."],
+  internships: ["Internships & Graduate Jobs in Zambia", "Attachments, graduate trainee and school-leaver programmes across Zambia. Free to apply."],
+  learning: ["Scholarships, Courses & TEVET in Zambia", "Scholarships, bursaries, TEVET and free courses in Zambia, with costs shown clearly."],
+  business: ["Business Grants, Loans & Tenders in Zambia", "Grants, loans, tenders and accelerators for Zambian businesses. Grants and loans are clearly labelled."],
+};
+const OPP_PUBLIC: Record<string, [string, string]> = {
+  "": ["Jobs, Gigs, Internships & Training in Zambia", "Find work, skills and income across Zambia: jobs, gigs, internships, scholarships and business funding. Free, with checked listings."],
+  career: ["Free CV Builder & Interview Tips", "Build a free CV, prepare for interviews and get career guidance for Zambian job seekers."],
+  safety: ["How to Spot a Fake Job in Zambia", "Scam signs to watch for: genuine employers never ask you to pay. Learn what PEZA's badges mean."],
+  assistant: ["Careers Assistant", "Describe yourself in your own words and get matched to real opportunities listed on PEZA."],
+};
+const OPP_PRIVATE = new Set(["applications", "profile", "cv", "post-gig", "employers"]);
+
+/** The /opportunities/... pages that need no database lookup. Null if the path isn't one. */
+export function opportunitiesPage(path: string): Page | null {
+  if (path === "jobs") path = "opportunities/jobs"; // old Find Work link; the app redirects there
+  if (path !== "opportunities" && !path.startsWith("opportunities/")) return null;
+  const rest = path.slice("opportunities".length).replace(/^\//, "");
+  const first = rest.split("/")[0];
+  const base = { status: 200, path: `/${path}` };
+  if (OPP_PUBLIC[rest]) {
+    const [t, d] = OPP_PUBLIC[rest];
+    return { ...base, title: title(`${t} | Peza`, t), description: description(d), jsonLd: [breadcrumbs(["Home", "/"], ["Opportunities", "/opportunities"], ...(rest ? [[t, base.path] as [string, string]] : []))] };
+  }
+  if (rest in DEPARTMENTS) {
+    const [t, d] = OPP_TITLES[rest as Department];
+    return { ...base, title: title(`${t} | Peza`, t), description: description(d), jsonLd: [breadcrumbs(["Home", "/"], ["Opportunities", "/opportunities"], [DEPARTMENTS[rest as Department].label, base.path])] };
+  }
+  if (OPP_PRIVATE.has(first)) return { ...base, title: "PEZA Opportunities", description: "Your PEZA Opportunities account.", noindex: true };
+  return { ...base, status: 404, title: "Page not found | Peza", description: "This page does not exist.", noindex: true };
+}
+
+export interface SeoOpportunity {
+  slug: string; title: string; department: string; organisationName: string; summary: string | null; description: string; employmentType: string | null; workMode: string;
+  province: string | null; town: string | null; nationwide: boolean; salaryMin: number | null; salaryMax: number | null; salaryPeriod: string | null; deadline: string | null; publishedAt: Date | null; website: string | null;
+}
+const EMPLOYMENT: Record<string, string> = { full_time: "FULL_TIME", part_time: "PART_TIME", contract: "CONTRACTOR", temporary: "TEMPORARY", casual: "PER_DIEM", internship: "INTERN", attachment: "INTERN", apprenticeship: "INTERN", volunteer: "VOLUNTEER" };
+const PAY_UNIT: Record<string, string> = { hour: "HOUR", day: "DAY", week: "WEEK", month: "MONTH", year: "YEAR" };
+
+/** A live listing. Jobs, gigs and internships also carry schema.org JobPosting so they can appear in Google's job search. */
+export function opportunityPage(o: SeoOpportunity): Page {
+  const path = `/opportunities/o/${o.slug}`;
+  const place = o.workMode === "remote" ? "Remote" : o.nationwide ? "Zambia" : [o.town, o.province].filter(Boolean).join(", ") || "Zambia";
+  const text = (o.summary || o.description).replace(/\s+/g, " ").trim();
+  const dept = DEPARTMENTS[o.department as Department];
+  const isJob = o.department === "jobs" || o.department === "gigs" || o.department === "internships";
+  const ld: object[] = [breadcrumbs(["Home", "/"], ["Opportunities", "/opportunities"], [dept?.label ?? "Opportunities", `/opportunities/${o.department}`], [o.title, path])];
+  if (isJob) ld.unshift({
+    "@context": "https://schema.org", "@type": "JobPosting", title: o.title, description: o.description,
+    datePosted: (o.publishedAt ? new Date(o.publishedAt) : new Date()).toISOString().slice(0, 10),
+    ...(o.deadline && { validThrough: `${o.deadline}T23:59:59+02:00` }),
+    ...(o.employmentType && EMPLOYMENT[o.employmentType] && { employmentType: EMPLOYMENT[o.employmentType] }),
+    hiringOrganization: { "@type": "Organization", name: o.organisationName, ...(o.website && { sameAs: o.website }) },
+    ...(o.workMode === "remote"
+      ? { jobLocationType: "TELECOMMUTE", applicantLocationRequirements: { "@type": "Country", name: "Zambia" } }
+      : { jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "ZM", ...(o.town && { addressLocality: o.town }), ...(o.province && { addressRegion: o.province }) } } }),
+    ...(o.salaryMin != null && o.salaryPeriod && PAY_UNIT[o.salaryPeriod] && { baseSalary: { "@type": "MonetaryAmount", currency: "ZMW",
+      value: { "@type": "QuantitativeValue", unitText: PAY_UNIT[o.salaryPeriod], ...(o.salaryMax != null && o.salaryMax !== o.salaryMin ? { minValue: o.salaryMin, maxValue: o.salaryMax } : { value: o.salaryMin }) } } }),
+    directApply: false,
+  });
+  return {
+    status: 200, path, ogType: "website",
+    title: title(`${o.title} at ${o.organisationName}, ${place} | Peza`, `${o.title} at ${o.organisationName} | Peza`, `${o.title} | Peza`, o.title),
+    description: description(`${o.organisationName}, ${place}. ${text}`),
+    ogTitle: title(`${o.title} – ${o.organisationName}`, o.title),
+    ogDescription: description(`${place}${o.deadline ? `. Closes ${o.deadline}` : ""}. Free to apply on PEZA.`),
+    jsonLd: ld,
+  };
+}
+
+export function employerSeoPage(e: { slug: string; name: string; description: string | null; town: string | null; province: string | null; live: number }): Page {
+  const path = `/opportunities/employer/${e.slug}`;
+  const where = [e.town, e.province].filter(Boolean).join(", ");
+  return { status: 200, path, title: title(`${e.name} Jobs & Opportunities | Peza`, `${e.name} | Peza`),
+    description: description(`${e.live} open ${e.live === 1 ? "opportunity" : "opportunities"} from ${e.name}${where ? ` in ${where}` : ""}. ${(e.description ?? "").replace(/\s+/g, " ")}`.trim()),
+    jsonLd: [breadcrumbs(["Home", "/"], ["Opportunities", "/opportunities"], [e.name, path])] };
+}
+
 /** Every page except the homepage and products. */
 export function staticPage(path: string): Page {
+  const opp = opportunitiesPage(path);
+  if (opp) return opp;
   const slug = path.split("/")[0];
   const base = { status: 200, path: `/${path}` };
   if (path === slug && CATEGORIES[slug]) {

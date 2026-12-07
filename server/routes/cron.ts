@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { timingSafeEqual } from "node:crypto";
 import { processBatch } from "../lib/outbox.js";
 import { syncMarketPrices } from "../lib/marketPrices.js";
+import { runMaintenance } from "../lib/opportunityAutomation.js";
 
 /** Constant-time check of `Authorization: Bearer <CRON_SECRET>`. */
 export function cronAuthorized(authHeader: string | null | undefined, secret: string | undefined): boolean {
@@ -41,3 +42,7 @@ const seoSchedule = (schedule: "daily" | "weekly" | "monthly") => guarded(`seo-$
 cronRoutes.get("/seo-daily", seoSchedule("daily"));
 cronRoutes.get("/seo-weekly", seoSchedule("weekly"));
 cronRoutes.get("/seo-monthly", seoSchedule("monthly"));
+// Opportunities upkeep: expire listings, closing-soon reminders, link checks, alert digests.
+const opportunities = guarded("opportunities", () => runMaintenance());
+cronRoutes.get("/opportunities", opportunities);
+cronRoutes.post("/opportunities", opportunities);

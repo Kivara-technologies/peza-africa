@@ -1,9 +1,11 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import {
-  CATEGORIES, applyOverride, injectBody, injectHead, listingBody, productBody, productPage, renderBody, renderHead, simpleBody, staticPage, storyPage,
-  type BodyContent, type SeoOverride,
+  CATEGORIES, applyOverride, employerSeoPage, injectBody, injectHead, listingBody, opportunityPage, productBody, productPage, renderBody, renderHead, simpleBody, staticPage, storyPage,
+  type BodyContent, type SeoOpportunity, type SeoOverride,
 } from "../server/lib/seo.js";
+import { rows } from "../server/lib/sql.js";
+import { FROM, LIVE } from "../server/lib/opportunities.js";
 import { autoExcerpt } from "../shared/stories.js";
 import { isMissingTable } from "../server/seo/db.js";
 
@@ -61,6 +63,26 @@ export async function GET(req: Request): Promise<Response> {
       if (row) body = { h1: row.story.title, intro: row.story.excerpt || autoExcerpt(row.story.body, 300), breadcrumbs: [{ href: "/", text: "Home" }, { href: "/stories", text: "PEZA Stories" }] };
     } catch (e) {
       console.error("[page] story lookup failed:", e instanceof Error ? e.name : e);
+      return new Response(shell, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+  }
+  // PEZA Opportunities: a live listing, or an employer's public page.
+  const oppSlug = path.match(/^opportunities\/o\/([a-z0-9-]{1,140})$/)?.[1];
+  const employerSlug = path.match(/^opportunities\/employer\/([a-z0-9-]{1,140})$/)?.[1];
+  if (oppSlug || employerSlug) {
+    try {
+      if (oppSlug) {
+        const [o] = await rows<SeoOpportunity>(db, sql`select o.slug, o.title, o.department, o.organisation_name as "organisationName", o.summary, o.description, o.employment_type as "employmentType",
+          o.work_mode as "workMode", o.province, o.town, o.nationwide, o.salary_min as "salaryMin", o.salary_max as "salaryMax", o.salary_period as "salaryPeriod", o.deadline::text as deadline,
+          o.published_at as "publishedAt", e.website ${FROM} where o.slug = ${oppSlug} and ${LIVE} limit 1`);
+        page = o ? opportunityPage(o) : { ...page, status: 404, title: "Opportunity not found | Peza", description: "This listing has closed or does not exist.", noindex: true };
+      } else {
+        const [e] = await rows<{ slug: string; name: string; description: string | null; town: string | null; province: string | null; live: number }>(db, sql`select e.slug, e.name, e.description, e.town, e.province,
+          (select count(*)::int from opportunities o where o.employer_id = e.id and ${LIVE}) as live from employers e where e.slug = ${employerSlug} and e.verification_status <> 'suspended' limit 1`);
+        page = e ? employerSeoPage(e) : { ...page, status: 404, title: "Employer not found | Peza", description: "This employer page does not exist.", noindex: true };
+      }
+    } catch (e) {
+      console.error("[page] opportunity lookup failed:", e instanceof Error ? e.name : e);
       return new Response(shell, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
   }

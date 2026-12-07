@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, TrendingUp, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { Avatar } from "./ui";
@@ -17,8 +17,13 @@ const Activity = lazy(() => import("./Activity"));
 const Stories = lazy(() => import("./Stories"));
 const Importer = lazy(() => import("../AdminProductImporter"));
 const Seo = lazy(() => import("./Seo"));
+const OppOverview = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppOverview })));
+const OppListings = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppListings })));
+const OppEmployers = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppEmployers })));
+const OppReports = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppReports })));
+const OppAutomation = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppAutomation })));
 
-type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" | "stories" };
+type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" | "stories" | "oppListings" | "oppEmployers" | "oppReports" };
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: "", items: [{ to: "/admin", label: "Overview", icon: LayoutDashboard }] },
   { group: "Commerce", items: [
@@ -32,6 +37,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
   ] },
   { group: "Content", items: [{ to: "/admin/stories", label: "Stories", icon: Newspaper, badge: "stories" }] },
   { group: "Growth", items: [{ to: "/admin/seo", label: "SEO & growth", icon: TrendingUp }] },
+  { group: "Opportunities", items: [
+    { to: "/admin/opportunities", label: "Overview", icon: Briefcase },
+    { to: "/admin/opportunities/listings", label: "Listings", icon: ClipboardCheck, badge: "oppListings" },
+    { to: "/admin/opportunities/employers", label: "Employers", icon: Building2, badge: "oppEmployers" },
+    { to: "/admin/opportunities/reports", label: "Reports", icon: Flag, badge: "oppReports" },
+    { to: "/admin/opportunities/automation", label: "Sources & automation", icon: Bot },
+  ] },
   { group: "Platform", items: [
     { to: "/admin/people", label: "Customers & staff", icon: Users },
     { to: "/admin/messages", label: "WhatsApp messages", icon: MessageSquareWarning, badge: "messages" },
@@ -45,7 +57,9 @@ export default function AdminApp() {
   const { user, isLoading, isAuthenticated, logout } = useAuth({ redirectOnUnauthenticated: true, redirectPath: `/login?redirect=${encodeURIComponent(location.pathname)}` });
   const [menuOpen, setMenuOpen] = useState(false);
   const isAdmin = user?.role === "admin";
-  const { data: badges } = trpc.admin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
+  const { data: shopBadges } = trpc.admin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
+  const { data: oppBadges } = trpc.oppAdmin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
+  const badges: Partial<Record<NonNullable<NavItem["badge"]>, number>> = { ...shopBadges, oppListings: oppBadges?.listings, oppEmployers: oppBadges?.employers, oppReports: oppBadges?.reports };
 
   if (isLoading || !isAuthenticated) return <div className="grid min-h-screen place-items-center bg-[#f7f6f4]"><Loader2 className="h-5 w-5 animate-spin text-stone-400" /></div>;
   if (!isAdmin) {
@@ -74,7 +88,7 @@ export default function AdminApp() {
             {section.items.map(({ to, label, icon: Icon, badge }) => {
               const count = badge ? badges?.[badge] ?? 0 : 0;
               return (
-                <NavLink key={to} to={to} end={to === "/admin"} onClick={() => setMenuOpen(false)}
+                <NavLink key={to} to={to} end={to === "/admin" || to === "/admin/opportunities"} onClick={() => setMenuOpen(false)}
                   className={({ isActive }) => cx("group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition", isActive ? "bg-white/[0.08] text-white" : "text-stone-400 hover:bg-white/[0.04] hover:text-stone-100")}>
                   {({ isActive }) => (<>
                     {isActive && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-amber-400" />}
@@ -130,6 +144,11 @@ export default function AdminApp() {
               <Route path="stories" element={<Stories />} />
               <Route path="import" element={<Importer />} />
               <Route path="seo" element={<Seo />} />
+              <Route path="opportunities" element={<OppOverview />} />
+              <Route path="opportunities/listings" element={<OppListings />} />
+              <Route path="opportunities/employers" element={<OppEmployers />} />
+              <Route path="opportunities/reports" element={<OppReports />} />
+              <Route path="opportunities/automation" element={<OppAutomation />} />
               <Route path="product-import" element={<Navigate to="/admin/import" replace />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Routes>
