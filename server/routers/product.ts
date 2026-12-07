@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { router, publicProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
-import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { visibleProduct } from "../lib/catalog.js";
 
 export const productRouter = router({
   list: publicProcedure
@@ -18,7 +19,7 @@ export const productRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const conditions = [];
+      const conditions: (SQL | undefined)[] = [visibleProduct];
       if (input.category) {
         conditions.push(eq(schema.products.categorySlug, input.category));
       }
@@ -43,7 +44,7 @@ export const productRouter = router({
       return ctx.db
         .select()
         .from(schema.products)
-        .where(conditions.length ? and(...conditions) : undefined)
+        .where(and(...conditions))
         .orderBy(orderBy)
         .limit(input.limit)
         .offset(input.offset);
@@ -53,7 +54,7 @@ export const productRouter = router({
     const [product] = await ctx.db
       .select()
       .from(schema.products)
-      .where(eq(schema.products.id, input.id))
+      .where(and(eq(schema.products.id, input.id), visibleProduct))
       .limit(1);
     return product ?? null;
   }),
@@ -62,7 +63,7 @@ export const productRouter = router({
     return ctx.db
       .select()
       .from(schema.products)
-      .where(eq(schema.products.featured, true))
+      .where(and(eq(schema.products.featured, true), visibleProduct))
       .orderBy(desc(schema.products.createdAt))
       .limit(20);
   }),
@@ -71,7 +72,7 @@ export const productRouter = router({
     return ctx.db
       .select()
       .from(schema.products)
-      .where(eq(schema.products.isDeal, true))
+      .where(and(eq(schema.products.isDeal, true), visibleProduct))
       .orderBy(desc(schema.products.createdAt))
       .limit(20);
   }),

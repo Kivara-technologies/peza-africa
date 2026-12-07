@@ -50,6 +50,10 @@ export const riderRouter = router({
     const [application] = await ctx.db.select().from(schema.riderApplications).where(eq(schema.riderApplications.id, input.applicationId)).limit(1);
     if (!application) throw new TRPCError({ code: "NOT_FOUND", message: "Rider application not found" });
     if (application.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "This application has already been reviewed" });
+    if (input.decision === "approved") {
+      const [applicant] = await ctx.db.select({ role: schema.profiles.role }).from(schema.profiles).where(eq(schema.profiles.id, application.userId)).limit(1);
+      if (applicant?.role === "admin") throw new TRPCError({ code: "CONFLICT", message: "This person is an admin. An account is either a rider or an admin: remove their admin access first." });
+    }
     return ctx.db.transaction(async (tx) => {
       const [updated] = await tx.update(schema.riderApplications).set({ status: input.decision, reviewedBy: ctx.user.id, reviewedAt: new Date(), reviewNote: input.reviewNote || null, updatedAt: new Date() }).where(and(eq(schema.riderApplications.id, input.applicationId), eq(schema.riderApplications.status, "pending"))).returning();
       if (!updated) throw new TRPCError({ code: "CONFLICT", message: "This application was reviewed by another admin" });
