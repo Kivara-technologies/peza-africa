@@ -13,7 +13,7 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
 type DbLike = { execute: (query: SQL) => Promise<unknown> };
 async function rows<T>(db: DbLike, query: SQL): Promise<T[]> { return (await db.execute(query)) as unknown as T[]; }
 const crmProcedure = adminProcedure.use(async ({ ctx, next }) => {
- const [state] = await rows<{ installed: boolean }>(ctx.db, sql\`select to_regclass('public.crm_leads') is not null as installed\`);
+ const [state] = await rows<{ installed: boolean }>(ctx.db, sql`select to_regclass('public.crm_leads') is not null as installed`);
  if (!state?.installed) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "CRM schema is not installed. Apply the reviewed CRM migration in this environment first." });
  return next();
 });
