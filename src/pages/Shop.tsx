@@ -44,7 +44,11 @@ export default function Shop({ category }: { category?: string }) {
     const load = async () => {
       try {
         let query = (supabase as any).from("products").select("*").limit(200);
-        if (activeCat !== "all") query = query.eq("category_slug", activeCat);
+        if (activeCat !== "all") {
+          const parent = categories?.find((c: any) => c.slug === activeCat);
+          const childSlugs = parent ? (categories ?? []).filter((c: any) => c.parentId === parent.id).map((c: any) => c.slug) : [];
+          query = query.in("category_slug", [activeCat, ...childSlugs]);
+        }
         if (search.trim()) {
           const q = search.trim().replace(/[,()]/g, " ");
           query = query.or(`name.ilike.%${q}%,description.ilike.%${q}%`);
@@ -61,7 +65,7 @@ export default function Shop({ category }: { category?: string }) {
     };
     load();
     return () => { cancelled = true; };
-  }, [apiProducts, apiError, activeCat, search, sort]);
+  }, [apiProducts, apiError, activeCat, search, sort, categories]);
 
   useEffect(() => setPage(1), [activeCat, search, sort, minPrice, maxPrice, minRating, dealsOnly, inStockOnly]);
 

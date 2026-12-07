@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, publicProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
-import { and, asc, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 import { visibleProduct } from "../lib/catalog.js";
 
 export const productRouter = router({
@@ -21,7 +21,21 @@ export const productRouter = router({
     .query(async ({ ctx, input }) => {
       const conditions: (SQL | undefined)[] = [visibleProduct];
       if (input.category) {
-        conditions.push(eq(schema.products.categorySlug, input.category));
+        // A parent category (e.g. "beauty") also lists the products filed under its
+        // sub-categories (e.g. "mens-perfume"), so shoppers browsing the parent see everything.
+        const [parent] = await ctx.db
+          .select({ id: schema.categories.id })
+          .from(schema.categories)
+          .where(eq(schema.categories.slug, input.category))
+          .limit(1);
+        const children = parent
+          ? await ctx.db
+              .select({ slug: schema.categories.slug })
+              .from(schema.categories)
+              .where(eq(schema.categories.parentId, parent.id))
+          : [];
+        const slugs = [input.category, ...children.map((c) => c.slug)];
+        conditions.push(inArray(schema.products.categorySlug, slugs));
       }
       if (input.search) {
         conditions.push(
