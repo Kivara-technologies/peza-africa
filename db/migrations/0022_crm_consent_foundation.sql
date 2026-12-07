@@ -47,8 +47,8 @@ create index if not exists lead_scores_latest_idx on lead_scores(lead_id,scored_
 
 -- Append-only event ledger: withdrawals are new revoked events, never updates.
 create table if not exists consent_records (
- id uuid primary key default gen_random_uuid(), lead_id uuid not null references crm_leads(id) on delete cascade,
- identity_id uuid not null references channel_identities(id) on delete cascade,
+ id uuid primary key default gen_random_uuid(), lead_id uuid not null references crm_leads(id) on delete restrict,
+ identity_id uuid not null references channel_identities(id) on delete restrict,
  channel text not null check (channel in ('whatsapp','phone','email','facebook','instagram','tiktok','website')),
  purpose text not null check (purpose in ('marketing','transactional','service_updates','research')),
  event_status text not null check (event_status in ('granted','revoked')),
