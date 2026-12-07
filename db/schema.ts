@@ -89,11 +89,11 @@ export const leadScores = pgTable("lead_scores", {
  scoredBy: text("scored_by").notNull().default("system"), scoredAt: timestamp("scored_at",{withTimezone:true}).notNull().defaultNow(),
 });
 export const consentRecords = pgTable("consent_records", {
- id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"restrict"}),
  identityId: uuid("identity_id").notNull().references(()=>channelIdentities.id,{onDelete:"restrict"}),
  channel: text("channel").notNull(), purpose: text("purpose").notNull(), eventStatus: text("event_status").notNull(),
  legalBasis: text("legal_basis").notNull().default("consent"), evidenceType: text("evidence_type").notNull(), evidenceReference: text("evidence_reference"),
- capturedAt: timestamp("captured_at",{withTimezone:true}).notNull().defaultNow(), recordedBy: uuid("recorded_by").references(()=>profiles.id,{onDelete:"set null"}), notes: text("notes"),
+ capturedAt: timestamp("captured_at",{withTimezone:true}).notNull().defaultNow(), recordedBy: uuid("recorded_by"), notes: text("notes"),
 });
 export const crmActivities = pgTable("crm_activities", {
  id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
