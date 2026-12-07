@@ -15,6 +15,10 @@ describe("returns policy", () => {
   it("never claims more than we can show", () => {
     expect(text).not.toMatch(/lawyer|attorney|guarantee|best|#1|no questions asked/i);
   });
+  it("names the business behind Peza and a phone number", () => {
+    expect(text).toContain("Peza is run by Kivara Technologies");
+    expect(text).toContain("+260 57 332 2357");
+  });
   it("has unique section ids for the page anchors", () => {
     const ids = RETURN_POLICY.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);

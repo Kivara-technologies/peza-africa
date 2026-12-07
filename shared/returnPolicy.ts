@@ -14,6 +14,9 @@ export const REFUND_DAYS = 7;
 export const SUPPORT_WHATSAPP = "260570230160";
 export const SUPPORT_WHATSAPP_DISPLAY = "+260 57 023 0160";
 export const CCPC_TOLL_FREE = "5678";
+export const COMPANY_NAME = "Kivara Technologies";
+export const COMPANY_PHONE = "260573322357";
+export const COMPANY_PHONE_DISPLAY = "+260 57 332 2357";
 
 export interface PolicySection { id: string; heading: string; paragraphs?: string[]; bullets?: string[] }
 
@@ -29,7 +32,7 @@ export const RETURN_POLICY: PolicySection[] = [
     id: "about",
     heading: "1. About this policy",
     paragraphs: [
-      "This policy explains how to return something you bought on Peza (shop.peza.africa or through Peza on WhatsApp) and how refunds work. Peza is a marketplace: many products are sold by independent sellers. Whoever sold the item, you deal with Peza and we handle the return with the seller for you.",
+      `This policy explains how to return something you bought on Peza (shop.peza.africa or through Peza on WhatsApp) and how refunds work. Peza is run by ${COMPANY_NAME} ("we", "us"). Peza is a marketplace: many products are sold by independent sellers. Whoever sold the item, you deal with Peza and we handle the return with the seller for you.`,
       "Nothing in this policy takes away your rights under Zambian law, including the Competition and Consumer Protection Act, 2010 and the Electronic Communications and Transactions Act, 2021. If this policy and the law differ, the law applies.",
     ],
   },
@@ -125,7 +128,7 @@ export const RETURN_POLICY: PolicySection[] = [
     id: "help",
     heading: "9. Questions and complaints",
     paragraphs: [
-      `Contact us on WhatsApp at ${SUPPORT_WHATSAPP_DISPLAY}. We aim to reply within one working day.`,
+      `Contact us on WhatsApp at ${SUPPORT_WHATSAPP_DISPLAY}, or call ${COMPANY_NAME} on ${COMPANY_PHONE_DISPLAY}. We aim to reply within one working day.`,
       `If you are not happy with how we handled your return, you can contact the Competition and Consumer Protection Commission (CCPC) on its toll-free line ${CCPC_TOLL_FREE}.`,
     ],
   },

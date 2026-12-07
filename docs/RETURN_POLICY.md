@@ -9,6 +9,7 @@ The policy text is in `shared/returnPolicy.ts` and is shown at `/returns`.
 | Date | Change | Approved by |
 |---|---|---|
 | 2026-12-07 | First version published | Owner, after lawyer review |
+| 2026-12-07 | Names the operator, Kivara Technologies, and adds its phone number +260 57 332 2357 (sections 1 and 9) | Owner |
 
 ## 1. Law it is based on (reviewed by the owner's lawyer)
 
@@ -24,7 +25,7 @@ Questions for the advocate:
 2. Are the excluded categories in §3 (opened cosmetics, underwear, SIM cards and airtime, vouchers) allowed under s.66? The draft wording is "unless the law says otherwise".
 3. Is 30 days a fair window for reporting faults under s.49 ("reasonable time"), given the wording that keeps statutory rights?
 4. Liability between Peza and third-party sellers. §8 makes Peza the single contact. Seller terms must oblige sellers to accept returns and refund Peza.
-5. The policy should name the legal entity (registered company name and number, address). It currently says "Peza".
+5. The policy should name the legal entity. Done: it names Kivara Technologies and its phone number. Still missing: the PACRA registration number and a physical address.
 
 ## 2. Business decisions the owner must confirm
 
