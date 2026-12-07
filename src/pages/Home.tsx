@@ -10,7 +10,7 @@ import PremiumProductCard from "@/components/PremiumProductCard";
 import HomeStories from "@/components/stories/HomeStories";
 import { getShopDestination } from "@/lib/shopNavigation";
 import { premiumBanners } from "@/data/premiumBanners";
-import { FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/data/fallbackCatalog";
+import { FALLBACK_CATEGORIES } from "@/data/fallbackCatalog";
 
 const BRANDS = [
   ["Samsung", "samsung", "1428A0"], ["Apple", "apple", "000000"], ["Nike", "nike", "111111"],
@@ -48,6 +48,7 @@ const categoryIcon = (name: string, slug: string) => {
 };
 
 function ProductRail({ title, products, to, icon }: { title: string; products: readonly any[]; to: string; icon?: "flame" | "target" }) {
+  if (!products.length) return null;
   return (
     <section className="mt-5">
       <div className="flex items-center justify-between mb-2.5 px-3 sm:px-4">
@@ -107,14 +108,14 @@ export default function Home() {
   const { data: categories } = trpc.category.list.useQuery();
   const { data: featured } = trpc.product.featured.useQuery();
   const { data: deals } = trpc.product.deals.useQuery();
-  const { data: electronics } = trpc.product.list.useQuery({ category: "electronics", sort: "rating", limit: 12 });
-  const { data: fashion } = trpc.product.list.useQuery({ category: "fashion", sort: "rating", limit: 12 });
-  const { data: beauty } = trpc.product.list.useQuery({ category: "beauty", sort: "rating", limit: 12 });
-  const { data: home } = trpc.product.list.useQuery({ category: "home", sort: "rating", limit: 12 });
+  const { data: electronics } = trpc.product.list.useQuery({ category: "electronics", sort: "newest", limit: 12 });
+  const { data: fashion } = trpc.product.list.useQuery({ category: "fashion", sort: "newest", limit: 12 });
+  const { data: beauty } = trpc.product.list.useQuery({ category: "beauty", sort: "newest", limit: 12 });
+  const { data: home } = trpc.product.list.useQuery({ category: "home", sort: "newest", limit: 12 });
   const { data: groceries } = trpc.product.list.useQuery({ category: "groceries", sort: "newest", limit: 12 });
-  const { data: babyKids } = trpc.product.list.useQuery({ category: "baby-kids", sort: "rating", limit: 12 });
+  const { data: babyKids } = trpc.product.list.useQuery({ category: "baby-kids", sort: "newest", limit: 12 });
   const { data: agro } = trpc.product.list.useQuery({ category: "agro", sort: "newest", limit: 12 });
-  const { data: auto } = trpc.product.list.useQuery({ category: "auto", sort: "rating", limit: 12 });
+  const { data: auto } = trpc.product.list.useQuery({ category: "auto", sort: "newest", limit: 12 });
   const { data: marketData } = trpc.market.list.useQuery();
 
   useEffect(() => {
@@ -123,20 +124,18 @@ export default function Home() {
   }, [banners.length]);
 
   const categoryList = categories?.length ? categories : FALLBACK_CATEGORIES;
-  const productFor = (data: any[] | undefined, slug?: string) => {
-    if (data?.length) return data;
-    return slug ? FALLBACK_PRODUCTS.filter((p) => p.categorySlug === slug) : FALLBACK_PRODUCTS;
-  };
+  // Only real listings: an empty section is hidden rather than filled with placeholder products.
+  const productFor = (data: any[] | undefined) => data ?? [];
   const dealProducts = productFor(deals);
   const featuredProducts = productFor(featured);
-  const electronicsProducts = productFor(electronics, "electronics");
-  const fashionProducts = productFor(fashion, "fashion");
-  const beautyProducts = productFor(beauty, "beauty");
-  const homeProducts = productFor(home, "home");
-  const groceryProducts = productFor(groceries, "groceries");
-  const babyProducts = productFor(babyKids, "baby-kids");
-  const agroProducts = productFor(agro, "agro");
-  const autoProducts = productFor(auto, "auto");
+  const electronicsProducts = productFor(electronics);
+  const fashionProducts = productFor(fashion);
+  const beautyProducts = productFor(beauty);
+  const homeProducts = productFor(home);
+  const groceryProducts = productFor(groceries);
+  const babyProducts = productFor(babyKids);
+  const agroProducts = productFor(agro);
+  const autoProducts = productFor(auto);
 
   return (
     <div className="max-w-7xl mx-auto pb-8 bg-slate-50/60 overflow-hidden">
@@ -185,7 +184,7 @@ export default function Home() {
         <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1.5">{banners.map((_, i) => <span key={i} className={`h-1.5 rounded-full transition-all ${i === bannerIdx ? "w-5 bg-peza-orange" : "w-1.5 bg-white/80"}`} />)}</div>
       </section>
 
-      <section className="mt-4 px-3 sm:px-4">
+      {dealProducts.length > 0 && <section className="mt-4 px-3 sm:px-4">
         <div className="flex items-center gap-2 mb-2.5">
           <Zap className="w-5 h-5 text-peza-orange fill-peza-orange shrink-0" />
           <h2 className="text-lg font-extrabold text-slate-800">Flash Deals</h2>
@@ -195,7 +194,7 @@ export default function Home() {
           {dealProducts.slice(0, 10).map((p) => <div key={p.id} className="w-[172px] xs:w-[190px] sm:w-[210px] lg:w-[225px] flex-shrink-0 snap-start"><PremiumProductCard product={p} /></div>)}
         </div>
         <button onClick={goToShop} className="sm:hidden mt-2 w-full text-center text-peza-orange text-sm font-bold">View all deals →</button>
-      </section>
+      </section>}
 
       {/* Use a different creative here; the hero itself is the technology banner, so never repeat it immediately below Flash Deals. */}
       <AdBanner index={2} onShop={() => navigate("/shop?cat=fashion")} />

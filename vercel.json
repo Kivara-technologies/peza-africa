@@ -16,7 +16,8 @@
     { "path": "/api/cron/opportunities", "schedule": "30 4 * * *" },
     { "path": "/api/cron/seo-daily", "schedule": "0 4 * * *" },
     { "path": "/api/cron/seo-weekly", "schedule": "30 4 * * 1" },
-    { "path": "/api/cron/seo-monthly", "schedule": "30 5 1 * *" }
+    { "path": "/api/cron/seo-monthly", "schedule": "30 5 1 * *" },
+    { "path": "/api/cron/bot-catalog", "schedule": "45 4 * * *" }
   ],
   "functions": {
     "api/[...path].ts": { "maxDuration": 30 }
