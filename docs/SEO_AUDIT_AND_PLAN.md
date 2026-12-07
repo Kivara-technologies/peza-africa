@@ -457,7 +457,7 @@ Each stage ships as its own PR with tests, preview deploy, and owner approval be
 - ❌ Changes to checkout, payment or order-placement logic. Attribution writes happen beside it and never block it.
 - ❌ Deleting or unpublishing demo products (owner decision in Stage 0).
 - ❌ Editing `www.peza.africa` (separate project).
-- ❌ Touching the `feat/peza-opportunities` branch or migration `0020`.
+- ❌ Touching the `feat/peza-opportunities` branch or migration `0020` (since merged to `main` as PR #7).
 
 ---
 
@@ -501,7 +501,7 @@ The owner's directive covers five modules (technical SEO, keyword intelligence, 
   5. Publish a return policy.
   6. Add a cookie notice before GA4 or any pixel.
   7. Fix `www.peza.africa`.
-  8. Settle the order with PR #7: both PRs edit `vercel.json` crons. Migration numbering is 0020 there and 0021 here, so merge PR #7 first or rebase.
+  8. ~~Settle the order with PR #7~~: done. PRs #7 and #8 were merged to `main` first, and `main` was merged into this branch. Conflicts in `vercel.json` crons, routers and admin navigation were resolved by keeping both sides, and the tests were re-run (218 passing). Migration 0021 follows 0020.
 
 **Phases 3+ (not started):**
 - Merchant Center feed (after real photos and a return policy).
