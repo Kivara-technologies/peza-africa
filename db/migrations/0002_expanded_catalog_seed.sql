@@ -6,7 +6,9 @@
 -- page. Vendor names are illustrative placeholders, not real companies.
 -- Swap each row's vendor/image/whatsapp_number for a real supplier's own
 -- assets only after they've agreed to be listed (see supplier-outreach-kit.md).
--- Safe to re-run: guarded with "on conflict do nothing" where possible.
+-- Safe to re-run: categories use "on conflict do nothing" and products skip
+-- any row whose name and image already exist (see 0015 for cleaning up copies
+-- made before this guard was added).
 
 insert into categories (name, slug, image) values
   ('Phones & Electronics', 'electronics', null),
@@ -21,7 +23,7 @@ on conflict (slug) do nothing;
 
 insert into products
   (name, description, price, compare_price, image, category_slug, vendor, whatsapp_number, rating, review_count, layby_months, featured, is_deal, stock)
-values
+select * from (values
   -- Phones & Electronics (priced against actual Sep 2026 Lusaka street listings)
   ('Samsung Galaxy A06 (64GB)', 'Entry-level Android, 5000mAh battery, dual SIM. Popular first-smartphone pick in Lusaka.', 1650, 1950, 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=600', 'electronics', 'Lusaka Mobile Traders', '260570230160', 4.4, 61, 3, true, true, 35),
   ('Samsung Galaxy A06 (128GB)', 'Bigger storage variant of the A06, MediaTek Helio G85, 50MP main camera.', 2600, 2900, 'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=600', 'electronics', 'Lusaka Mobile Traders', '260570230160', 4.5, 44, 6, true, false, 25),
@@ -66,4 +68,6 @@ values
   -- Baby & Kids
   ('Baby Diapers (Size 3, Pack of 50)', 'Soft, absorbent disposable diapers', 145, 170, 'https://images.unsplash.com/photo-1522771930-78848d9293e8?w=600', 'baby-kids', 'Little Ones Zambia', '260570230160', 4.6, 52, null, true, true, 65),
   ('Baby Stroller', 'Lightweight foldable stroller with sun canopy', 950, 1150, 'https://images.unsplash.com/photo-1519689680058-324335c77eba?w=600', 'baby-kids', 'Little Ones Zambia', '260570230160', 4.4, 17, 6, false, false, 12)
-;
+) as v(name, description, price, compare_price, image, category_slug, vendor, whatsapp_number, rating, review_count, layby_months, featured, is_deal, stock)
+-- Re-run guard: skip a product that already exists with the same name and image.
+where not exists (select 1 from products p where lower(p.name) = lower(v.name) and p.image = v.image);
