@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { categoryPath } from "../../shared/seoCategories";
 import { useEffect, useState } from "react";
 import {
   ArrowRight, ChevronLeft, ChevronRight, Flame, Target,
@@ -46,7 +47,7 @@ const categoryIcon = (name: string, slug: string) => {
   return `${FLUENT_3D}/${code}_3d.png`;
 };
 
-function ProductRail({ title, products, onViewAll, icon }: { title: string; products: readonly any[]; onViewAll: () => void; icon?: "flame" | "target" }) {
+function ProductRail({ title, products, to, icon }: { title: string; products: readonly any[]; to: string; icon?: "flame" | "target" }) {
   return (
     <section className="mt-5">
       <div className="flex items-center justify-between mb-2.5 px-3 sm:px-4">
@@ -55,9 +56,9 @@ function ProductRail({ title, products, onViewAll, icon }: { title: string; prod
           {icon === "target" && <Target className="w-5 h-5 text-red-500 shrink-0" />}
           <h2 className="text-lg font-extrabold text-slate-800 truncate">{title}</h2>
         </div>
-        <button onClick={onViewAll} className="text-peza-orange text-sm font-bold flex items-center gap-0.5 whitespace-nowrap ml-3 shrink-0">
+        <Link to={to} className="text-peza-orange text-sm font-bold flex items-center gap-0.5 whitespace-nowrap ml-3 shrink-0">
           View all <ChevronRight className="w-4 h-4" />
-        </button>
+        </Link>
       </div>
       <div className="flex gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar px-3 sm:px-4 pb-1 snap-x snap-mandatory">
         {products.slice(0, 10).map((p) => (
@@ -96,7 +97,6 @@ function AdBanner({ index, onShop }: { index: number; onShop: () => void }) {
 export default function Home() {
   const navigate = useNavigate();
   const [bannerIdx, setBannerIdx] = useState(0);
-  const [timeLeft, setTimeLeft] = useState({ h: 1, m: 23, s: 45 });
   const banners = premiumBanners;
   const goToShop = () => {
     const destination = getShopDestination();
@@ -122,20 +122,6 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [banners.length]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((p) => {
-        let { h, m, s } = p;
-        s -= 1;
-        if (s < 0) { s = 59; m -= 1; }
-        if (m < 0) { m = 59; h -= 1; }
-        if (h < 0) { h = 23; m = 59; s = 59; }
-        return { h, m, s };
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const categoryList = categories?.length ? categories : FALLBACK_CATEGORIES;
   const productFor = (data: any[] | undefined, slug?: string) => {
     if (data?.length) return data;
@@ -154,10 +140,11 @@ export default function Home() {
 
   return (
     <div className="max-w-7xl mx-auto pb-8 bg-slate-50/60 overflow-hidden">
+      <h1 className="sr-only">Online shopping in Zambia: phones, fashion, groceries and more from local sellers, with prices in Kwacha and cash on delivery</h1>
       <section className="px-3 sm:px-4 pt-1.5">
         <div className="flex gap-3 sm:gap-5 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory">
           {categoryList.slice(0, 9).map((cat) => (
-            <button key={cat.id} onClick={() => navigate(`/shop?cat=${cat.slug}`)} className="flex flex-col items-center gap-1.5 flex-shrink-0 snap-start min-w-[72px] sm:min-w-[82px] active:scale-95 transition-transform">
+            <Link key={cat.id} to={categoryPath(cat.slug)} className="flex flex-col items-center gap-1.5 flex-shrink-0 snap-start min-w-[72px] sm:min-w-[82px] active:scale-95 transition-transform">
               <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-gradient-to-br from-slate-50 to-blue-50 border border-blue-100/80 shadow-[0_5px_18px_rgba(37,99,235,0.14)] flex items-center justify-center overflow-hidden relative">
                 <div className="absolute inset-1 rounded-full bg-white/50" />
                 <img
@@ -169,7 +156,7 @@ export default function Home() {
                 />
               </div>
               <span className="text-[10px] sm:text-xs leading-tight text-slate-700 font-semibold text-center max-w-[88px]">{cat.name}</span>
-            </button>
+            </Link>
           ))}
         </div>
       </section>
@@ -189,7 +176,7 @@ export default function Home() {
         <div className={`absolute inset-0 bg-gradient-to-r ${banners[bannerIdx].accent} opacity-75`} />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent flex flex-col justify-end p-5 sm:p-7">
           <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.25em] text-amber-200 font-bold">{banners[bannerIdx].eyebrow || "PEZA marketplace"}</p>
-          <h1 className="text-white text-2xl sm:text-4xl font-extrabold mt-1.5 max-w-[90%]">{banners[bannerIdx].title}</h1>
+          <h2 className="text-white text-2xl sm:text-4xl font-extrabold mt-1.5 max-w-[90%]">{banners[bannerIdx].title}</h2>
           <p className="text-white/90 text-xs sm:text-base mt-1 max-w-lg">{banners[bannerIdx].subtitle}</p>
           <span className="inline-flex items-center gap-1 bg-white text-peza-brown text-xs font-bold px-4 py-2 rounded-lg mt-3 w-fit shadow-lg">{banners[bannerIdx].cta} <ArrowRight className="w-3.5 h-3.5" /></span>
         </div>
@@ -202,10 +189,7 @@ export default function Home() {
         <div className="flex items-center gap-2 mb-2.5">
           <Zap className="w-5 h-5 text-peza-orange fill-peza-orange shrink-0" />
           <h2 className="text-lg font-extrabold text-slate-800">Flash Deals</h2>
-          <div className="ml-auto flex items-center gap-1 shrink-0">
-            {Object.entries(timeLeft).map(([k, v], i) => <span key={k} className="bg-orange-50 text-peza-orange text-xs font-extrabold px-1.5 sm:px-2 py-1 rounded-md border border-orange-100">{String(v).padStart(2, "0")}{i < 2 ? ":" : ""}</span>)}
-          </div>
-          <button onClick={goToShop} className="hidden sm:flex text-peza-orange text-sm font-bold items-center gap-0.5 ml-1">View all <ChevronRight className="w-4 h-4" /></button>
+          <button onClick={goToShop} className="hidden sm:flex text-peza-orange text-sm font-bold items-center gap-0.5 ml-auto">View all <ChevronRight className="w-4 h-4" /></button>
         </div>
         <div className="flex gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory">
           {dealProducts.slice(0, 10).map((p) => <div key={p.id} className="w-[172px] xs:w-[190px] sm:w-[210px] lg:w-[225px] flex-shrink-0 snap-start"><PremiumProductCard product={p} /></div>)}
@@ -215,20 +199,20 @@ export default function Home() {
 
       {/* Use a different creative here; the hero itself is the technology banner, so never repeat it immediately below Flash Deals. */}
       <AdBanner index={2} onShop={() => navigate("/shop?cat=fashion")} />
-      <ProductRail title="Trending Now" products={featuredProducts} onViewAll={goToShop} icon="flame" />
-      <ProductRail title="Recommended for You" products={electronicsProducts.length ? electronicsProducts : featuredProducts} onViewAll={goToShop} icon="target" />
+      <ProductRail title="Trending Now" products={featuredProducts} to="/shop" icon="flame" />
+      <ProductRail title="Recommended for You" products={electronicsProducts.length ? electronicsProducts : featuredProducts} to="/shop" icon="target" />
 
       <AdBanner index={1} onShop={() => navigate("/shop?cat=home")} />
-      <ProductRail title={CATEGORY_ROWS[0].title} products={electronicsProducts} onViewAll={() => navigate("/shop?cat=electronics")} />
-      <ProductRail title={CATEGORY_ROWS[1].title} products={fashionProducts} onViewAll={() => navigate("/shop?cat=fashion")} />
+      <ProductRail title={CATEGORY_ROWS[0].title} products={electronicsProducts} to="/electronics" />
+      <ProductRail title={CATEGORY_ROWS[1].title} products={fashionProducts} to="/fashion" />
       <AdBanner index={3} onShop={() => navigate("/shop?cat=groceries")} />
-      <ProductRail title={CATEGORY_ROWS[2].title} products={beautyProducts} onViewAll={() => navigate("/shop?cat=beauty")} />
-      <ProductRail title={CATEGORY_ROWS[3].title} products={homeProducts} onViewAll={() => navigate("/shop?cat=home")} />
+      <ProductRail title={CATEGORY_ROWS[2].title} products={beautyProducts} to="/beauty" />
+      <ProductRail title={CATEGORY_ROWS[3].title} products={homeProducts} to="/home" />
       <AdBanner index={4} onShop={() => navigate("/shop?cat=electronics")} />
-      <ProductRail title={CATEGORY_ROWS[4].title} products={groceryProducts} onViewAll={() => navigate("/shop?cat=groceries")} />
-      <ProductRail title={CATEGORY_ROWS[5].title} products={babyProducts} onViewAll={() => navigate("/shop?cat=baby-kids")} />
-      <ProductRail title={CATEGORY_ROWS[6].title} products={agroProducts} onViewAll={() => navigate("/shop?cat=agro")} />
-      <ProductRail title={CATEGORY_ROWS[7].title} products={autoProducts} onViewAll={() => navigate("/shop?cat=auto")} />
+      <ProductRail title={CATEGORY_ROWS[4].title} products={groceryProducts} to="/groceries" />
+      <ProductRail title={CATEGORY_ROWS[5].title} products={babyProducts} to="/baby-kids" />
+      <ProductRail title={CATEGORY_ROWS[6].title} products={agroProducts} to="/agro" />
+      <ProductRail title={CATEGORY_ROWS[7].title} products={autoProducts} to="/auto" />
 
       <HomeStories />
 

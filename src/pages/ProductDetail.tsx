@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from "react-router";
-import { Star, Truck, Shield, RotateCcw, Heart, Share2, Minus, Plus, Check, Eye, EyeOff } from "lucide-react";
+import { Truck, Banknote, MessageCircle, Heart, Share2, Minus, Plus, Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useCart } from "@/App";
@@ -16,7 +16,12 @@ export default function ProductDetail() {
   const [liked, setLiked] = useState(false);
   const [showReal, setShowReal] = useState(false);
 
-  const { data: product } = trpc.product.byId.useQuery({ id: Number(id) });
+  const { data: product, isLoading } = trpc.product.byId.useQuery({ id: Number(id) });
+
+  // Never show "not found" while the product is still loading: crawlers can snapshot that state.
+  if (isLoading) {
+    return <div className="flex justify-center py-24" aria-busy="true"><Loader2 className="h-6 w-6 animate-spin text-peza-orange" /><span className="sr-only">Loading product</span></div>;
+  }
 
   if (!product) {
     return (
@@ -108,23 +113,21 @@ export default function ProductDetail() {
         )}
 
         <div className="flex items-center gap-3 mt-3">
-          <div className="flex items-center gap-1">
-            <Star className="w-4 h-4 fill-peza-gold text-peza-gold" />
-            <span className="text-sm font-semibold text-peza-brown">{product.rating}</span>
-            <span className="text-xs text-gray-500">({product.reviewCount} reviews)</span>
-          </div>
-          <span className="text-gray-300">|</span>
-          <div className="flex items-center gap-1 text-peza-green">
-            <Check className="w-4 h-4" />
-            <span className="text-sm font-semibold">In Stock</span>
-          </div>
+          {/* Star ratings return when real, verified-purchase reviews exist. */}
+          {product.stock > 0 ? (
+            <div className="flex items-center gap-1 text-peza-green">
+              <Check className="w-4 h-4" />
+              <span className="text-sm font-semibold">{product.stock <= 5 ? `Only ${product.stock} left` : "In stock"}</span>
+            </div>
+          ) : (
+            <span className="text-sm font-semibold text-red-600">Out of stock</span>
+          )}
         </div>
 
         {/* Vendor */}
         <div className="bg-peza-cream rounded-xl p-4 mt-4">
           <p className="text-xs text-gray-500 uppercase font-semibold tracking-wider mb-1">Sold by</p>
           <p className="text-sm font-bold text-peza-brown">{product.vendor}</p>
-          <p className="text-xs text-gray-500 mt-0.5">⭐ 4.8 Verified Seller</p>
         </div>
 
         {/* Description */}
@@ -152,7 +155,7 @@ export default function ProductDetail() {
           <button onClick={() => addItem(product, qty)} className="py-3.5 border-2 border-peza-orange text-peza-orange rounded-xl font-bold text-sm hover:bg-peza-orange/5 transition-colors">
             🛒 Add to Cart
           </button>
-          <WhatsAppButton productName={product.name} phone={product.whatsappNumber} size="lg" />
+          <WhatsAppButton productName={product.name} productId={product.id} phone={product.whatsappNumber} size="lg" />
         </div>
 
         <div className="sticky bottom-0 z-10 mt-4 mb-2 -mx-4 border-t border-peza-cream-dark bg-white/95 backdrop-blur-md px-4 py-3 shadow-[0_-8px_20px_rgba(0,0,0,0.06)]">
@@ -176,9 +179,9 @@ export default function ProductDetail() {
         {/* Trust Badges */}
         <div className="flex justify-around bg-peza-cream rounded-xl p-4 mt-5">
           {[
-            { icon: Truck, label: "Fast Delivery" },
-            { icon: Shield, label: "Secure Payment" },
-            { icon: RotateCcw, label: "Easy Returns" },
+            { icon: Truck, label: "Delivery in Zambia" },
+            { icon: Banknote, label: "Cash on delivery" },
+            { icon: MessageCircle, label: "Order on WhatsApp" },
           ].map(({ icon: Icon, label }) => (
             <div key={label} className="flex flex-col items-center gap-1 text-center">
               <Icon className="w-6 h-6 text-peza-brown-light" />

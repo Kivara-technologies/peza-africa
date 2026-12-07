@@ -31,3 +31,13 @@ cronRoutes.post("/retry-queue", retryQueue);
 
 // ?dry=1 reports what would be published without saving it.
 cronRoutes.get("/market-prices", guarded("market-prices", (c) => syncMarketPrices({ dryRun: c.req.query("dry") === "1" })));
+
+// SEO engine. Lusaka 06:00 daily, Monday 06:30 weekly, 1st of the month 07:30 (see vercel.json, UTC).
+const seoSchedule = (schedule: "daily" | "weekly" | "monthly") => guarded(`seo-${schedule}`, async () => {
+  const { db } = await import("../../db/index.js");
+  const { runSchedule } = await import("../seo/engine.js");
+  return runSchedule(db, schedule, "cron");
+});
+cronRoutes.get("/seo-daily", seoSchedule("daily"));
+cronRoutes.get("/seo-weekly", seoSchedule("weekly"));
+cronRoutes.get("/seo-monthly", seoSchedule("monthly"));

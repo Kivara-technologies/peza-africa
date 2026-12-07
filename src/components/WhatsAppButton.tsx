@@ -1,15 +1,17 @@
 import { MessageCircle } from "lucide-react";
+import { trackWhatsAppClick, whatsappHref } from "@/lib/attribution";
 
 interface Props {
   productName: string;
+  productId?: number;
   phone?: string | null;
   size?: "sm" | "md" | "lg";
   variant?: "button" | "fab";
 }
 
-export default function WhatsAppButton({ productName, phone, size = "md", variant = "button" }: Props) {
-  const num = (phone || "260570230160").replace(/\D/g, "");
-  const msg = encodeURIComponent(`Hi! I'm interested in "${productName}" on PEZA. Is it still available?`);
+export default function WhatsAppButton({ productName, productId, phone, size = "md", variant = "button" }: Props) {
+  const href = whatsappHref(phone || "260570230160", `Hi! I'm interested in "${productName}" on PEZA. Is it still available?`, productId);
+  const onClick = () => trackWhatsAppClick(productId);
 
   const sizeClasses = {
     sm: "px-3 py-1.5 text-[10px]",
@@ -20,7 +22,8 @@ export default function WhatsAppButton({ productName, phone, size = "md", varian
   if (variant === "fab") {
     return (
       <a
-        href={`https://wa.me/${num}?text=${msg}`}
+        href={href}
+        onClick={onClick}
         target="_blank"
         rel="noopener noreferrer"
         className="fixed bottom-24 right-4 z-50 w-14 h-14 bg-green-500 rounded-full flex items-center justify-center text-white shadow-lg hover:bg-green-600 transition-all hover:scale-110"
@@ -34,7 +37,8 @@ export default function WhatsAppButton({ productName, phone, size = "md", varian
 
   return (
     <a
-      href={`https://wa.me/${num}?text=${msg}`}
+      href={href}
+        onClick={onClick}
       target="_blank"
       rel="noopener noreferrer"
       className={`inline-flex items-center justify-center gap-2 bg-green-500 text-white rounded-xl font-bold ${sizeClasses[size]} hover:bg-green-600 transition-colors`}

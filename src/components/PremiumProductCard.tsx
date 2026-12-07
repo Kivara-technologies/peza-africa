@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
-import { Eye, EyeOff, MessageCircle, ShoppingCart, Star, Truck, CheckCircle, AlertCircle } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { Eye, EyeOff, MessageCircle, ShoppingCart, Truck, CheckCircle, AlertCircle } from "lucide-react";
+import { trackWhatsAppClick, whatsappHref } from "@/lib/attribution";
 import { useCart } from "@/App";
 
 import { formatK } from "@/lib/money";
@@ -11,8 +12,8 @@ interface Product {
   comparePrice: string | null;
   image: string;
   realPhoto: string | null;
-  rating: string;
-  reviewCount: number;
+  rating?: string;
+  reviewCount?: number;
   vendor: string;
   whatsappNumber: string | null;
   laybyMonths: number | null;
@@ -45,9 +46,8 @@ export default function PremiumProductCard({ product, variant = "grid" }: Props)
 
   const handleWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const num = product.whatsappNumber || "260570230160";
-    const msg = encodeURIComponent(`Hi! I'm interested in "${product.name}" on PEZA. Is it still available?`);
-    window.open(`https://wa.me/${num}?text=${msg}`, "_blank");
+    trackWhatsAppClick(product.id);
+    window.open(whatsappHref(product.whatsappNumber || "260570230160", `Hi! I'm interested in "${product.name}" on PEZA. Is it still available?`, product.id), "_blank");
   };
 
   return (
@@ -79,19 +79,15 @@ export default function PremiumProductCard({ product, variant = "grid" }: Props)
       </div>
 
       <div className={`p-3 flex flex-col ${variant === "horizontal" ? "flex-1 py-2" : ""}`}>
-        <p className="text-xs font-semibold text-peza-brown line-clamp-2 leading-tight min-h-[2.4em]">{product.name}</p>
+        <Link to={`/product/${product.id}`} onClick={(e) => e.stopPropagation()} className="text-xs font-semibold text-peza-brown line-clamp-2 leading-tight min-h-[2.4em] hover:underline">{product.name}</Link>
 
         <div className="flex items-baseline gap-1.5 mt-2">
           <span className="text-base font-extrabold text-peza-orange">{fmtK(product.price)}</span>
           {product.comparePrice && <span className="text-[10px] text-gray-400 line-through">{fmtK(product.comparePrice)}</span>}
         </div>
 
-        <div className="flex items-center justify-between mt-1.5 gap-2">
-          <div className="flex items-center gap-1 min-w-0">
-            <Star className="w-3 h-3 fill-peza-gold text-peza-gold flex-shrink-0" />
-            <span className="text-[10px] font-semibold text-gray-600">{product.rating}</span>
-            <span className="text-[10px] text-gray-400">({product.reviewCount})</span>
-          </div>
+        {/* Star ratings return when real, verified-purchase reviews exist. */}
+        <div className="flex items-center justify-end mt-1.5 gap-2">
           {stock === null ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-medium text-peza-green"><Truck className="w-3 h-3" /> Delivery</span>
           ) : outOfStock ? (

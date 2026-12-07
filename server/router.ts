@@ -15,6 +15,8 @@ import { riderRouter } from "./routers/rider.js";
 import { importerRouter } from "./routers/importer.js";
 import { adminRouter } from "./routers/admin.js";
 import { storiesRouter } from "./routers/stories.js";
+import { attributionRouter } from "./routers/attribution.js";
+import { seoRouter } from "./routers/seo.js";
 
 export const appRouter = router({
   auth: authRouter,
@@ -33,6 +35,8 @@ export const appRouter = router({
   importer: importerRouter,
   admin: adminRouter,
   stories: storiesRouter,
+  attribution: attributionRouter,
+  seo: seoRouter,
 });
 
 export type AppRouter = typeof appRouter;
