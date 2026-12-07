@@ -15,6 +15,7 @@ import { aggregateQueries, classifyIntent, conversionRelevance, opportunityScore
 import { aiDescription, templateProposal, type ProductFacts } from "./productSeo.js";
 import { productDrafts, profileDrafts } from "./social.js";
 import { RESEARCH_RULES, geminiConfigured, geminiJson, geminiModel } from "./gemini.js";
+import { catalogStatus, gscIndexStatus, pullGa4, socialInsights } from "./connectorJobs.js";
 
 export type Trigger = "cron" | "manual";
 export interface JobOutcome { status?: "ok" | "partial" | "skipped"; summary: Record<string, unknown> }
@@ -354,7 +355,9 @@ export async function saveReport(db: Db, period: "weekly" | "monthly", env: Env 
 
 export const SCHEDULES = {
   daily: ["technical_audit", "search_console_pull", "keyword_sync", "whatsapp_order_links", "competitor_monitor"],
-  weekly: ["keyword_seed", "keyword_research", "product_seo_proposals", "social_drafts", "content_opportunities", "weekly_report"],
+  // Own cron so the daily run stays inside the 30-second function limit.
+  sync: ["gsc_index_status", "ga4_pull", "social_insights"],
+  weekly: ["keyword_seed", "keyword_research", "product_seo_proposals", "social_drafts", "content_opportunities", "catalog_status", "weekly_report"],
   monthly: ["core_web_vitals", "monthly_report"],
 } as const;
 export type Schedule = keyof typeof SCHEDULES;
@@ -365,6 +368,10 @@ export function jobFn(db: Db, name: JobName, env: Env = process.env): () => Prom
     case "technical_audit": return () => technicalAudit(db);
     case "search_console_pull": return () => pullSearchConsole(db, env);
     case "keyword_sync": return () => syncKeywordsFromSearchConsole(db);
+    case "gsc_index_status": return () => gscIndexStatus(db, env);
+    case "ga4_pull": return () => pullGa4(db, env);
+    case "social_insights": return () => socialInsights(db, env);
+    case "catalog_status": return () => catalogStatus(db, env);
     case "whatsapp_order_links": return () => linkWhatsAppOrders(db);
     case "competitor_monitor": return () => monitorCompetitors(db);
     case "keyword_seed": return () => seedCatalogKeywords(db);
