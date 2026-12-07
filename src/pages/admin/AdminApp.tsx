@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Factory, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { Avatar } from "./ui";
@@ -17,13 +17,14 @@ const Activity = lazy(() => import("./Activity"));
 const Stories = lazy(() => import("./Stories"));
 const Importer = lazy(() => import("../AdminProductImporter"));
 const Seo = lazy(() => import("./Seo"));
+const Trade = lazy(() => import("./Trade"));
 const OppOverview = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppOverview })));
 const OppListings = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppListings })));
 const OppEmployers = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppEmployers })));
 const OppReports = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppReports })));
 const OppAutomation = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppAutomation })));
 
-type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" | "stories" | "oppListings" | "oppEmployers" | "oppReports" };
+type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" | "stories" | "oppListings" | "oppEmployers" | "oppReports" | "trade" };
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: "", items: [{ to: "/admin", label: "Overview", icon: LayoutDashboard }] },
   { group: "Commerce", items: [
@@ -34,6 +35,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Partners", items: [
     { to: "/admin/sellers", label: "Sellers", icon: Store, badge: "sellers" },
     { to: "/admin/riders", label: "Riders", icon: Bike, badge: "riders" },
+    { to: "/admin/suppliers-hub", label: "Suppliers Hub", icon: Factory, badge: "trade" },
   ] },
   { group: "Content", items: [{ to: "/admin/stories", label: "Stories", icon: Newspaper, badge: "stories" }] },
   { group: "Growth", items: [{ to: "/admin/seo", label: "SEO & growth", icon: TrendingUp }] },
@@ -59,7 +61,8 @@ export default function AdminApp() {
   const isAdmin = user?.role === "admin";
   const { data: shopBadges } = trpc.admin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
   const { data: oppBadges } = trpc.oppAdmin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
-  const badges: Partial<Record<NonNullable<NavItem["badge"]>, number>> = { ...shopBadges, oppListings: oppBadges?.listings, oppEmployers: oppBadges?.employers, oppReports: oppBadges?.reports };
+  const { data: trade } = trpc.trade.adminOverview.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
+  const badges: Partial<Record<NonNullable<NavItem["badge"]>, number>> = { ...shopBadges, oppListings: oppBadges?.listings, oppEmployers: oppBadges?.employers, oppReports: oppBadges?.reports, trade: trade ? trade.verifications + trade.awaitingFunds + trade.disputes : 0 };
 
   if (isLoading || !isAuthenticated) return <div className="grid min-h-screen place-items-center bg-[#f7f6f4]"><Loader2 className="h-5 w-5 animate-spin text-stone-400" /></div>;
   if (!isAdmin) {
@@ -144,6 +147,7 @@ export default function AdminApp() {
               <Route path="stories" element={<Stories />} />
               <Route path="import" element={<Importer />} />
               <Route path="seo" element={<Seo />} />
+              <Route path="suppliers-hub" element={<Trade />} />
               <Route path="opportunities" element={<OppOverview />} />
               <Route path="opportunities/listings" element={<OppListings />} />
               <Route path="opportunities/employers" element={<OppEmployers />} />
