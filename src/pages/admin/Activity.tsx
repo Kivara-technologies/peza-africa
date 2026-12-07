@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Store, Bike, ShoppingBag, Package, ShieldCheck, MessageSquare, Upload, Activity as ActivityIcon } from "lucide-react";
+import { Store, Bike, ShoppingBag, Package, ShieldCheck, MessageSquare, Upload, Newspaper, Activity as ActivityIcon } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { Card, Empty, PageHeader, Pager } from "./ui";
 import { ago, when } from "./format";
@@ -9,9 +9,9 @@ const LABELS: Record<string, string> = {
   "seller.approve": "approved a seller", "seller.reject": "rejected a seller application", "seller.suspend": "suspended a seller", "seller.reinstate": "reinstated a seller",
   "rider.application.approved": "approved a rider", "rider.application.rejected": "rejected a rider application", "rider.revoked": "removed a rider's access",
   "order.cancelled": "cancelled an order", "product.updated": "changed a product", "vendor.addProduct": "listed a new product", "vendor.fulfilment.pack": "packed an order", "vendor.fulfilment.ship": "set off to deliver an order", "vendor.fulfilment.deliver": "delivered an order",
-  "user.admin.granted": "gave someone admin access", "user.admin.removed": "removed someone's admin access", "messages.retried": "retried WhatsApp messages",
+  "user.admin.granted": "gave someone admin access", "user.admin.removed": "removed someone's admin access", "messages.retried": "retried WhatsApp messages", "story.published": "published a story", "story.publish": "published a story", "story.reject": "asked for changes to a story", "story.unpublish": "took down a story", "story.feature": "featured a story", "story.unfeature": "unfeatured a story",
 };
-const icon = (action: string) => action.startsWith("seller") || action.startsWith("vendor") ? Store : action.startsWith("rider") ? Bike : action.startsWith("order") ? ShoppingBag : action.startsWith("product") ? Package : action.startsWith("user") ? ShieldCheck : action.startsWith("messages") ? MessageSquare : action.startsWith("import") ? Upload : ActivityIcon;
+const icon = (action: string) => action.startsWith("seller") || action.startsWith("vendor") ? Store : action.startsWith("rider") ? Bike : action.startsWith("order") ? ShoppingBag : action.startsWith("product") ? Package : action.startsWith("user") ? ShieldCheck : action.startsWith("messages") ? MessageSquare : action.startsWith("story") ? Newspaper : action.startsWith("import") ? Upload : ActivityIcon;
 
 function describe(detail: unknown): string | null {
   if (!detail || typeof detail !== "object") return null;

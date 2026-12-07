@@ -12,6 +12,7 @@ const STATUS_COLOR: Record<string, string> = { pending: "#f59e0b", processing: "
 export default function Overview() {
   const navigate = useNavigate();
   const { data, isLoading } = trpc.admin.overview.useQuery(undefined, { refetchInterval: 60_000 });
+  const { data: badges } = trpc.admin.badges.useQuery();
   const kp = data?.kpis;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -20,6 +21,7 @@ export default function Overview() {
   const todo = kp ? [
     { n: kp.sellersPending, label: "seller applications to review", to: "/admin/sellers" },
     { n: kp.ridersPending, label: "rider applications to review", to: "/admin/riders" },
+    { n: badges?.stories ?? 0, label: "stories waiting to be published", to: "/admin/stories" },
     { n: kp.openOrders, label: "orders waiting to be packed or picked up", to: "/admin/orders" },
     { n: kp.messagesFailed, label: "WhatsApp messages that failed", to: "/admin/messages" },
     { n: kp.productsLow, label: "products low on stock (5 or fewer)", to: "/admin/products" },

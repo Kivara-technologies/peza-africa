@@ -252,11 +252,12 @@ export const adminRouter = router({
 
   /** Counts for the sidebar badges. */
   badges: adminProcedure.query(async ({ ctx }) => {
-    const [b] = await rows<{ sellers: number; riders: number; orders: number; messages: number }>(ctx.db, sql`
+    const [b] = await rows<{ sellers: number; riders: number; orders: number; messages: number; stories: number }>(ctx.db, sql`
       select (select count(*)::int from profiles where seller_status = 'pending') as "sellers",
         (select count(*)::int from rider_applications where status = 'pending') as "riders",
         (select count(*)::int from orders where status in ('pending','paid','processing')) as "orders",
-        (select count(*)::int from notification_outbox where status in ('failed','dead')) as "messages"`);
+        (select count(*)::int from notification_outbox where status in ('failed','dead')) as "messages",
+        (select count(*)::int from stories where status = 'pending') as "stories"`);
     return b;
   }),
 });

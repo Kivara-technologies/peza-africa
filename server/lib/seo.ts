@@ -10,14 +10,15 @@ export const CATEGORIES: Record<string, string> = {
 export const CITIES: Record<string, string> = {};
 export const PUBLIC_PAGES: Record<string, string> = {
   shop: "Shop All Products", "market-prices": "Market Prices in Zambia Today", jobs: "Jobs in Zambia",
-  suppliers: "Suppliers", shipping: "Delivery Costs in Zambia", about: "About Us",
+  suppliers: "Suppliers", shipping: "Delivery Costs in Zambia", about: "About Us", stories: "PEZA Stories: Zambian Business Tips & Buying Guides",
 };
 const PRIVATE_PAGES = new Set(["cart", "orders", "wallet", "chat", "profile", "vendor", "settings", "language", "notifications", "login", "track", "rider", "admin", "chilimba"]);
+const PRIVATE_STORY_PAGES = new Set(["stories/mine", "stories/write"]);
 // Set this once your return policy is published, e.g. 7.
 const RETURN_DAYS: number | null = null;
 
 export interface SeoProduct { id: number; name: string; slug: string | null; price: string | number; image: string; stock: number; categorySlug: string | null; vendor: string }
-export interface Page { status: number; title: string; description: string; path: string; ogTitle?: string; ogDescription?: string; image?: string; noindex?: boolean; jsonLd?: object[] }
+export interface Page { status: number; title: string; description: string; path: string; ogTitle?: string; ogDescription?: string; image?: string; noindex?: boolean; jsonLd?: object[]; ogType?: "website" | "article" }
 
 /** Changes by itself when Airtel Money and MTN MoMo are switched on in shared/payments.ts. */
 export function payText(): string {
@@ -93,11 +94,34 @@ export function staticPage(path: string): Page {
       description: description(`Shop phones, fashion, groceries and more in ${city}. ${payText()}. Order online or on WhatsApp, no app needed.`) };
   }
   if (PUBLIC_PAGES[path]) return { ...base, title: title(`${PUBLIC_PAGES[path]} | Peza`), description: description(`${PUBLIC_PAGES[path]}. Peza is Zambia's online marketplace, with prices in Kwacha from local sellers.`) };
+  if (PRIVATE_STORY_PAGES.has(path) || path.startsWith("stories/write/")) return { ...base, title: "PEZA Stories", description: "Write for PEZA Stories.", noindex: true };
   if (PRIVATE_PAGES.has(slug)) return { ...base, title: "Peza Shop", description: "Peza, Zambia's online marketplace.", noindex: true };
   return { ...base, status: 404, title: "Page not found | Peza", description: "This page does not exist.", noindex: true };
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export interface SeoStory { slug: string; title: string; excerpt: string | null; coverImage: string | null; body: string; author: string; publishedAt: Date | null; updatedAt: Date }
+
+export function storyPage(s: SeoStory, summary: string): Page {
+  const path = `/stories/${s.slug}`;
+  return {
+    status: 200, path, image: s.coverImage ? ogImage(s.coverImage) : undefined, ogType: "article",
+    title: title(`${s.title} | PEZA Stories`, s.title),
+    description: description(s.excerpt || summary),
+    ogTitle: title(s.title),
+    jsonLd: [
+      {
+        "@context": "https://schema.org", "@type": "Article", headline: s.title.slice(0, 110), description: s.excerpt || summary,
+        ...(s.coverImage && { image: [ogImage(s.coverImage)] }),
+        author: { "@type": "Organization", name: s.author }, publisher: { "@type": "Organization", name: "Peza", logo: { "@type": "ImageObject", url: `${SITE}/peza-icon.png` } },
+        ...(s.publishedAt && { datePublished: new Date(s.publishedAt).toISOString() }), dateModified: new Date(s.updatedAt).toISOString(),
+        mainEntityOfPage: SITE + path,
+      },
+      breadcrumbs(["Home", "/"], ["PEZA Stories", "/stories"], [s.title, path]),
+    ],
+  };
+}
 
 export function renderHead(p: Page): string {
   const url = SITE + p.path, image = p.image ?? `${SITE}/og-home.jpg`;
@@ -106,7 +130,7 @@ export function renderHead(p: Page): string {
     `<title>${esc(p.title)}</title>`,
     meta("name", "description", p.description),
     p.noindex ? meta("name", "robots", "noindex") : `<link rel="canonical" href="${esc(url)}" />`,
-    meta("property", "og:type", "website"), meta("property", "og:site_name", "Peza"), meta("property", "og:locale", "en_GB"),
+    meta("property", "og:type", p.ogType ?? "website"), meta("property", "og:site_name", "Peza"), meta("property", "og:locale", "en_GB"),
     meta("property", "og:url", url), meta("property", "og:title", p.ogTitle ?? p.title), meta("property", "og:description", p.ogDescription ?? p.description),
     meta("property", "og:image", image), meta("property", "og:image:width", "1200"), meta("property", "og:image:height", "630"),
     meta("name", "twitter:card", "summary_large_image"),
