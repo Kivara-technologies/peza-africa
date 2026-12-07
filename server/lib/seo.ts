@@ -1,4 +1,5 @@
 import { formatK } from "../../src/lib/money.js";
+import { RETURN_POLICY, RETURN_POLICY_SUMMARY } from "../../shared/returnPolicy.js";
 import { SHIPPING_FEE_K, isPaymentMethodEnabled } from "../../shared/payments.js";
 import { SEO_CATEGORIES } from "../../shared/seoCategories.js";
 import { DEPARTMENTS, type Department } from "../../shared/opportunities.js";
@@ -9,7 +10,7 @@ export const CATEGORIES: Record<string, string> = SEO_CATEGORIES;
 export const CITIES: Record<string, string> = {};
 export const PUBLIC_PAGES: Record<string, string> = {
   shop: "Shop All Products", "market-prices": "Market Prices in Zambia Today",
-  suppliers: "Suppliers", shipping: "Delivery Costs in Zambia", about: "About Us", stories: "PEZA Stories: Zambian Business Tips & Buying Guides",
+  suppliers: "Suppliers", shipping: "Delivery Costs in Zambia", about: "About Us", returns: "Returns and Refunds Policy", stories: "PEZA Stories: Zambian Business Tips & Buying Guides",
 };
 const PRIVATE_PAGES = new Set(["cart", "orders", "wallet", "chat", "profile", "vendor", "settings", "language", "notifications", "login", "track", "rider", "admin", "chilimba"]);
 const PRIVATE_STORY_PAGES = new Set(["stories/mine", "stories/write"]);
@@ -232,9 +233,9 @@ export function injectHead(html: string, head: string): string {
 // first pass get real content and <a href> links. React replaces it on mount.
 
 export interface BodyLink { href: string; text: string; note?: string }
-export interface BodyContent { h1: string; intro?: string; facts?: string[]; description?: string | null; image?: { src: string; alt: string }; breadcrumbs?: BodyLink[]; sections?: { heading: string; links: BodyLink[] }[] }
+export interface BodyContent { h1: string; intro?: string; facts?: string[]; description?: string | null; image?: { src: string; alt: string }; breadcrumbs?: BodyLink[]; sections?: { heading: string; links: BodyLink[] }[]; text?: { heading: string; paragraphs: string[] }[] }
 
-const navLinks = (): BodyLink[] => [{ href: "/", text: "Home" }, ...Object.entries(CATEGORIES).map(([slug, name]) => ({ href: `/${slug}`, text: name })), { href: "/stories", text: "PEZA Stories" }, { href: "/shipping", text: "Delivery costs" }, { href: "/about", text: "About Peza" }];
+const navLinks = (): BodyLink[] => [{ href: "/", text: "Home" }, ...Object.entries(CATEGORIES).map(([slug, name]) => ({ href: `/${slug}`, text: name })), { href: "/stories", text: "PEZA Stories" }, { href: "/shipping", text: "Delivery costs" }, { href: "/returns", text: "Returns and refunds" }, { href: "/about", text: "About Peza" }];
 
 export function renderBody(c: BodyContent): string {
   const a = (l: BodyLink) => `<a href="${esc(l.href)}">${esc(l.text)}</a>${l.note ? ` <span>${esc(l.note)}</span>` : ""}`;
@@ -247,6 +248,7 @@ export function renderBody(c: BodyContent): string {
     c.facts?.length ? `<ul>${c.facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : "",
     c.intro ? `<p>${esc(c.intro)}</p>` : "",
     c.description ? `<p>${esc(c.description)}</p>` : "",
+    ...(c.text ?? []).map((t) => `<section><h2>${esc(t.heading)}</h2>${t.paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`),
     ...(c.sections ?? []).filter((s) => s.links.length).map((s) => `<section><h2>${esc(s.heading)}</h2>${list(s.links)}</section>`),
     `<nav aria-label="Shop">${list(navLinks())}</nav>`,
     `</div>`,
@@ -302,6 +304,7 @@ export function llmsTxt(categories: { slug: string; name: string }[]): string {
     "",
     "## Information",
     `- [Delivery costs in Zambia](${SITE}/shipping)`,
+    `- [Returns and refunds policy](${SITE}/returns)`,
     `- [Market prices in Zambia](${SITE}/market-prices)`,
     `- [PEZA Stories: business tips and buying guides](${SITE}/stories)`,
     `- [About Peza](${SITE}/about)`,
@@ -311,4 +314,14 @@ export function llmsTxt(categories: { slug: string; name: string }[]): string {
     `- Sitemap: ${SITE}/sitemap.xml`,
     "",
   ].join("\n");
+}
+
+/** The full returns policy as text, so crawlers and AI search read the real terms. */
+export function returnsBody(): BodyContent {
+  return {
+    h1: "Returns and refunds policy",
+    intro: RETURN_POLICY_SUMMARY.join(" "),
+    breadcrumbs: [{ href: "/", text: "Home" }],
+    text: RETURN_POLICY.map((s) => ({ heading: s.heading, paragraphs: [...(s.paragraphs ?? []), ...(s.bullets ?? [])] })),
+  };
 }
