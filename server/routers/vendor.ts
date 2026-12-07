@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { desc, eq, inArray, and, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { router, protectedProcedure } from "../trpc.js";
+import { router, protectedProcedure, invalidateProfileCache } from "../trpc.js";
 import { schema } from "../../db/index.js";
 import { enqueue, dispatchNow } from "../lib/outbox.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
@@ -12,9 +12,44 @@ const SALES_STATUSES = ["paid", "processing", "shipped", "delivered"] as const;
 const COD = "CASH_ON_DELIVERY";
 const ORDER_FILTERS = ["open", "pending", "packed", "shipped", "delivered", "all"] as const;
 
+const sellerApplicationInput = z.object({
+  businessName: z.string().trim().min(2, "Business name is required").max(160),
+  businessType: z.string().trim().min(2, "Tell us what you sell").max(100),
+  businessDescription: z.string().trim().max(1000).optional(),
+  phone: z.string().trim().min(9, "A WhatsApp number is required").max(40),
+  city: z.string().trim().min(2, "City is required").max(100),
+  address: z.string().trim().max(300).optional(),
+});
+
+/** Read fresh from the database: the profile on ctx can be cached for a short time. */
+async function requireApprovedSeller(ctx: { db: typeof import("../../db/index.js").db; user: { id: string } }) {
+  const [me] = await ctx.db.select({ sellerStatus: schema.profiles.sellerStatus }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
+  if (me?.sellerStatus === "approved") return;
+  const message = me?.sellerStatus === "pending" ? "Your seller application is still being reviewed by PEZA."
+    : me?.sellerStatus === "suspended" ? "Your seller account is suspended. Contact PEZA support."
+    : "Apply to sell on PEZA first. Your listings go live once PEZA approves you.";
+  throw new TRPCError({ code: "FORBIDDEN", message });
+}
+
 export const vendorRouter = router({
+  /** Where this account stands as a seller. */
+  sellerStatus: protectedProcedure.query(async ({ ctx }) => {
+    const [me] = await ctx.db.select({ status: schema.profiles.sellerStatus, appliedAt: schema.profiles.sellerAppliedAt, reviewNote: schema.profiles.sellerReviewNote, businessName: schema.profiles.businessName, businessType: schema.profiles.businessType, businessDescription: schema.profiles.businessDescription, phone: schema.profiles.phone, city: schema.profiles.city, address: schema.profiles.address }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
+    return { ...me, status: (me?.status ?? "none") as "none" | "pending" | "approved" | "rejected" | "suspended" };
+  }),
+  applyAsSeller: protectedProcedure.input(sellerApplicationInput).mutation(async ({ ctx, input }) => {
+    const [me] = await ctx.db.select({ sellerStatus: schema.profiles.sellerStatus }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
+    if (me?.sellerStatus === "approved") return { status: "approved" as const };
+    if (me?.sellerStatus === "suspended") throw new TRPCError({ code: "FORBIDDEN", message: "Your seller account is suspended. Contact PEZA support." });
+    const phone = normalizeZambianPhone(input.phone);
+    if (!phone) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a valid Zambian WhatsApp number" });
+    await ctx.db.update(schema.profiles).set({ businessName: input.businessName, businessType: input.businessType, businessDescription: input.businessDescription ?? null, phone, city: input.city, address: input.address ?? null, sellerStatus: "pending", sellerAppliedAt: new Date(), sellerReviewedAt: null, sellerReviewedBy: null, sellerReviewNote: null }).where(eq(schema.profiles.id, ctx.user.id));
+    invalidateProfileCache(ctx.user.id);
+    return { status: "pending" as const };
+  }),
   myProducts: protectedProcedure.query(({ ctx }) => ctx.db.select().from(schema.products).where(eq(schema.products.vendorId, ctx.user.id)).orderBy(desc(schema.products.createdAt))),
   addProduct: protectedProcedure.input(productInput).mutation(async ({ ctx, input }) => {
+    await requireApprovedSeller(ctx);
     const [category] = await ctx.db.select().from(schema.categories).where(eq(schema.categories.slug, input.categorySlug)).limit(1);
     if (!category) throw new TRPCError({ code: "BAD_REQUEST", message: "Unknown category" });
     const [created] = await ctx.db.insert(schema.products).values({ name: input.name, description: input.description ?? null, price: input.price.toString(), comparePrice: input.comparePrice?.toString() ?? null, image: input.image, categoryId: category.id, categorySlug: input.categorySlug, vendorId: ctx.user.id, vendor: ctx.user.name ?? "PEZA Seller", whatsappNumber: input.whatsappNumber ?? ctx.user.phone ?? null, laybyMonths: input.laybyMonths ?? null, stock: input.stock }).returning();
@@ -22,6 +57,7 @@ export const vendorRouter = router({
     return created;
   }),
   updateProduct: protectedProcedure.input(productInput.partial().extend({ id: z.number() })).mutation(async ({ ctx, input }) => {
+    await requireApprovedSeller(ctx);
     const { id, ...rest } = input; const [existing] = await ctx.db.select().from(schema.products).where(eq(schema.products.id, id)).limit(1);
     if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
     if (existing.vendorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only edit your own products" });

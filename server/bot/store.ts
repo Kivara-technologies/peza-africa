@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { visibleProduct } from "../lib/catalog.js";
 import { db, schema } from "../../db/index.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
 import { placeOrderWithRetry } from "../lib/placeOrder.js";
@@ -43,15 +44,15 @@ export const dbStore: BotStore = {
     return (top.length ? top : rows).map(({ slug, name }) => ({ slug, name }));
   },
   listProducts(categorySlug) {
-    return db.select(productCols).from(schema.products).where(eq(schema.products.categorySlug, categorySlug)).orderBy(desc(schema.products.featured), desc(schema.products.createdAt)).limit(30);
+    return db.select(productCols).from(schema.products).where(and(eq(schema.products.categorySlug, categorySlug), visibleProduct)).orderBy(desc(schema.products.featured), desc(schema.products.createdAt)).limit(30);
   },
   searchProducts(term) {
     const like = `%${escapeLike(term.slice(0, 60))}%`;
-    return db.select(productCols).from(schema.products).where(or(ilike(schema.products.name, like), ilike(schema.products.description, like))).orderBy(desc(schema.products.featured)).limit(30);
+    return db.select(productCols).from(schema.products).where(and(or(ilike(schema.products.name, like), ilike(schema.products.description, like)), visibleProduct)).orderBy(desc(schema.products.featured)).limit(30);
   },
   async getProducts(ids) {
     if (!ids.length) return [];
-    return db.select(productCols).from(schema.products).where(inArray(schema.products.id, ids));
+    return db.select(productCols).from(schema.products).where(and(inArray(schema.products.id, ids), visibleProduct));
   },
   async recentOrders(phone) {
     const [profile] = await db.select({ id: schema.profiles.id }).from(schema.profiles).where(eq(schema.profiles.phone, phone)).limit(1);

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { schema, type db as appDb } from "../../db/index.js";
-import { eq, sql, inArray } from "drizzle-orm";
+import { and, eq, sql, inArray } from "drizzle-orm";
+import { visibleProduct } from "./catalog.js";
 import { mulCents, sumCents, fromCents } from "./money.js";
 import { normalizeZambianPhone } from "./phone.js";
 import { buildOrderNotifications, enqueue, type LineForNotice } from "./outbox.js";
@@ -64,12 +65,12 @@ export async function placeOrder(
     for (const item of input.items) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
     const productIds = [...quantities.keys()];
 
-    const products: ProductRow[] = await tx.select().from(schema.products).where(inArray(schema.products.id, productIds)).for("update");
+    const products: ProductRow[] = await tx.select().from(schema.products).where(and(inArray(schema.products.id, productIds), visibleProduct)).for("update");
     const productById = new Map<number, ProductRow>(products.map((p) => [p.id, p]));
 
     for (const [productId, quantity] of quantities) {
       const product = productById.get(productId);
-      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: `Product ${productId} not found` });
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: `Product ${productId} is no longer available` });
       if (product.stock < quantity) throw new TRPCError({ code: "BAD_REQUEST", message: `Only ${product.stock} left of "${product.name}" — reduce the quantity` });
     }
 

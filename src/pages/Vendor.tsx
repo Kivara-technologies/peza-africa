@@ -7,6 +7,7 @@ import { Package, Plus, Pencil, Trash2, LogIn, TrendingUp, AlertTriangle, BarCha
 
 import { formatK } from "@/lib/money";
 import VendorOrders from "@/components/vendor/VendorOrders";
+import SellerApplication from "@/components/vendor/SellerApplication";
 type ProductForm = { name: string; description: string; price: string; comparePrice: string; image: string; categorySlug: string; whatsappNumber: string; laybyMonths: string; stock: string };
 const emptyForm: ProductForm = { name: "", description: "", price: "", comparePrice: "", image: "", categorySlug: "", whatsappNumber: "", laybyMonths: "", stock: "10" };
   const fmtK = formatK;
@@ -19,15 +20,20 @@ export default function Vendor() {
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const utils = trpc.useUtils();
   const { data: categories } = trpc.category.list.useQuery();
-  const { data: myProducts } = trpc.vendor.myProducts.useQuery(undefined, { enabled: isAuthenticated });
-  const { data: summary } = trpc.vendor.salesSummary.useQuery(undefined, { enabled: isAuthenticated });
-  const { data: inventory } = trpc.vendor.inventory.useQuery(undefined, { enabled: isAuthenticated });
-  const { data: topProducts } = trpc.vendor.topProducts.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: seller, isLoading: sellerLoading } = trpc.vendor.sellerStatus.useQuery(undefined, { enabled: isAuthenticated });
+  const approved = seller?.status === "approved";
+  const { data: myProducts } = trpc.vendor.myProducts.useQuery(undefined, { enabled: isAuthenticated && approved });
+  const { data: summary } = trpc.vendor.salesSummary.useQuery(undefined, { enabled: isAuthenticated && approved });
+  const { data: inventory } = trpc.vendor.inventory.useQuery(undefined, { enabled: isAuthenticated && approved });
+  const { data: topProducts } = trpc.vendor.topProducts.useQuery(undefined, { enabled: isAuthenticated && approved });
   const addMutation = trpc.vendor.addProduct.useMutation({ onSuccess: () => { toast.success("Product listed"); utils.vendor.myProducts.invalidate(); utils.vendor.salesSummary.invalidate(); utils.vendor.inventory.invalidate(); setShowForm(false); setForm(emptyForm); }, onError: (err) => toast.error(err.message || "Couldn't save product") });
   const updateMutation = trpc.vendor.updateProduct.useMutation({ onSuccess: () => { toast.success("Product updated"); utils.vendor.myProducts.invalidate(); utils.vendor.inventory.invalidate(); setShowForm(false); setEditingId(null); setForm(emptyForm); }, onError: (err) => toast.error(err.message || "Couldn't update product") });
   const deleteMutation = trpc.vendor.deleteProduct.useMutation({ onSuccess: () => { toast.success("Product removed"); utils.vendor.myProducts.invalidate(); utils.vendor.salesSummary.invalidate(); utils.vendor.inventory.invalidate(); }, onError: (err) => toast.error(err.message || "Couldn't remove product") });
 
   if (!authLoading && !isAuthenticated) return <div className="max-w-md mx-auto px-4 py-16 text-center"><LogIn className="w-10 h-10 text-peza-orange mx-auto mb-3" /><h1 className="text-xl font-extrabold text-peza-brown mb-2">Sign in to sell on PEZA</h1><p className="text-sm text-gray-500 mb-5">List products, manage inventory and track sales.</p><button onClick={() => navigate("/login")} className="bg-peza-orange text-white font-bold px-6 py-3 rounded-xl">Log In</button></div>;
+
+  if (isAuthenticated && sellerLoading) return <div className="py-24 text-center text-sm text-gray-400">Loading…</div>;
+  if (seller && !approved) return <SellerApplication key={seller.status} status={seller.status} prefill={seller} />;
 
   function startEdit(p: NonNullable<typeof myProducts>[number]) { setEditingId(p.id); setForm({ name: p.name, description: p.description ?? "", price: p.price, comparePrice: p.comparePrice ?? "", image: p.image, categorySlug: p.categorySlug ?? "", whatsappNumber: p.whatsappNumber ?? "", laybyMonths: p.laybyMonths?.toString() ?? "", stock: p.stock.toString() }); setShowForm(true); }
   function submit() {
