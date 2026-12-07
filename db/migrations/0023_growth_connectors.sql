@@ -3,7 +3,7 @@
 --
 -- Additive only: new tables, nothing existing is changed. Requires 0021_seo_engine.sql.
 -- RLS on with no policies, so the public Supabase API cannot read or write them.
--- Safe to re-run. NOT applied to production until the owner approves.
+-- Safe to re-run. Applied to production 2026-12-07 with the owner's approval.
 
 -- Sitemaps as Google reports them (latest check per sitemap).
 create table if not exists seo_gsc_sitemaps (
