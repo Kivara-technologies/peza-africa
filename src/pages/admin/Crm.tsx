@@ -71,7 +71,7 @@ export default function Crm() {
           <select value={type} onChange={e=>setType(e.target.value as typeof type)} className="h-9 rounded-lg border border-stone-200 bg-white px-3 text-sm"><option value="all">All prospects</option><option value="seller">Sellers</option><option value="buyer">Buyers</option><option value="both">Both</option></select>
         </Toolbar>
         {leads.error ? <Empty title="Unable to load leads" text={leads.error.message}/> : <Table head={["Business","Type","Category","Location","Status","Score","Created"]} loading={leads.isLoading} empty={!leads.isLoading && (leads.data?.length ?? 0)===0}>
-          {(leads.data ?? []).map((lead:any)=><tr key={lead.id} className="hover:bg-stone-50/70">
+          {(leads.data ?? []).map((lead)=><tr key={lead.id} className="hover:bg-stone-50/70">
             <td className="px-4 py-3"><p className="font-medium text-stone-800">{lead.businessName || lead.contactName || "Unnamed prospect"}</p><p className="text-[11px] text-stone-400">{lead.sourceCount} sources · {lead.identityCount} identities</p></td>
             <td className="px-4 py-3 capitalize">{lead.leadType}</td><td className="px-4 py-3 text-stone-600">{lead.category || "—"}</td>
             <td className="px-4 py-3 text-stone-600">{[lead.town,lead.province,lead.country].filter(Boolean).join(", ")}</td>
