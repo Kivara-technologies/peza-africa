@@ -24,13 +24,13 @@ export async function checkMarketingConsent(
  identityId: string,
  channel: ConsentEvent["channel"],
 ): Promise<{ eligible: boolean; latestEvent: { status: "granted" | "revoked"; capturedAt: Date; evidenceType: string } | null }> {
- const [latest] = (await db.execute(sql\`
+ const [latest] = (await db.execute(sql`
   select event_status as "eventStatus", purpose, channel, legal_basis as "legalBasis",
    evidence_type as "evidenceType", evidence_reference as "evidenceReference", captured_at as "capturedAt"
   from consent_records
-  where identity_id = \${identityId} and channel = \${channel} and purpose = 'marketing'
+  where identity_id = ${identityId} and channel = ${channel} and purpose = 'marketing'
   order by captured_at desc, id desc limit 1
- \`)) as unknown as (ConsentEvent & { capturedAt: Date })[];
+ `)) as unknown as (ConsentEvent & { capturedAt: Date })[];
  return {
   eligible: isMarketingConsentEligible(latest),
   latestEvent: latest ? { status: latest.eventStatus, capturedAt: latest.capturedAt, evidenceType: latest.evidenceType } : null,
