@@ -4,7 +4,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { sql, type SQL } from "drizzle-orm";
 import { router, protectedProcedure } from "../trpc.js";
-import { isMarketingConsentEligible } from "../crm/consent.js";
+import { checkMarketingConsent } from "../crm/consent.js";
 
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
  if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin account required" });
@@ -149,13 +149,9 @@ export const crmRouter = router({
    return {id:event.id,recorded:true};
   });
  }),
- marketingEligibility: adminProcedure.input(z.object({identityId:z.string().uuid(),channel})).query(async ({ctx,input})=>{
-  const [latest]=await rows<{eventStatus:"granted"|"revoked";purpose:"marketing"|"transactional"|"service_updates"|"research";channel:z.infer<typeof channel>;legalBasis:"consent"|"contract"|"legal_obligation"|"legitimate_interests"|"other";evidenceType:string;evidenceReference:string|null;capturedAt:Date}>(ctx.db,sql`
-   select event_status as "eventStatus",purpose,channel,legal_basis as "legalBasis",evidence_type as "evidenceType",evidence_reference as "evidenceReference",captured_at as "capturedAt"
-   from consent_records where identity_id=${input.identityId} and channel=${input.channel} and purpose='marketing'
-   order by captured_at desc,id desc limit 1`);
-  return {eligible:isMarketingConsentEligible(latest),latestEvent:latest?{status:latest.eventStatus,capturedAt:latest.capturedAt,evidenceType:latest.evidenceType}:null};
- }),
+ marketingEligibility: adminProcedure.input(z.object({identityId:z.string().uuid(),channel})).query(async ({ctx,input}) =>
+  checkMarketingConsent(ctx.db,input.identityId,input.channel)
+ ),
  recordScore: adminProcedure.input(z.object({leadId:z.string().uuid(),score:z.number().min(0).max(100),confidence:z.enum(["low","medium","high"]).default("medium"),factors:z.record(z.string(),z.unknown()).default({}),scoringVersion:z.string().trim().min(1).max(80)})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string}>(ctx.db,sql`insert into lead_scores(lead_id,score,confidence,factors,scoring_version,scored_by)
    select id,${input.score},${input.confidence},${JSON.stringify(input.factors)}::jsonb,${input.scoringVersion},${ctx.user.id} from crm_leads where id=${input.leadId} returning id`);
