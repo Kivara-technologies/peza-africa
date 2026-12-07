@@ -68,7 +68,7 @@ All are optional. Each feature reports clearly when it isn't configured.
 ## Setup
 
 1. The private `employer-docs` Storage bucket is created automatically on the first upload (public off, 5 MB, PDF/JPEG/PNG). You can also create it yourself; make sure public access is off.
-2. Apply `db/migrations/0018_peza_opportunities.sql` and `db/migrations/0019_rate_limits.sql` to the database, in that order. Both are idempotent and only add tables. **Needs your approval for production.**
+2. Apply `db/migrations/0018_peza_opportunities.sql`, `0019_rate_limits.sql` and `0020_drop_legacy_jobs.sql`, in that order. 0018 and 0019 only add tables; 0020 drops the old jobs tables. **Needs your approval for production.**
 3. Set the optional environment variables above in Vercel.
 4. Give at least one moderator `role = 'admin'`, so pending listings and employers get reviewed.
 5. Optionally, create employer pricing plans in Admin → Sources & automation. Nothing is shown to employers until a plan is active.
@@ -105,8 +105,8 @@ A browser check covered the public pages on desktop and mobile without a databas
 - **Translations:** the section navigation, home headline, scam warning and error messages go through the app's existing `t()` dictionary (`src/lib/i18n.tsx`, keys `opps.*`). Bemba and Nyanja text still needs native speakers; until then those keys show English. The rest of the Opportunities pages are not yet moved to `t()`. Tonga and Lozi aren't app languages yet: adding them also needs the `preferredLanguage` values extended in the database and `auth.updateProfile`.
 - **Districts and towns** cover the main ones per province; unknown towns can still be typed where free text is allowed.
 - **Candidate invites** create an in-app notification only.
-- **Employer pricing** has no payment collection; plans are informational until a payment flow is chosen.
-- **Legacy code:** the old `src/pages/Jobs.tsx` and the legacy `jobs` table are no longer routed or used, but are kept. Dropping that table is destructive and needs approval.
+- **Employer pricing:** payment isn't connected yet. Mobile money and card payments are planned; until then the employer portal shows paid plans as "Coming soon" and nothing can be bought.
+- **Legacy jobs removed:** the old Find Work page, its `job` router, and the `jobs` / `job_applications` tables are gone (migration `0020_drop_legacy_jobs.sql`, approved 7 Dec 2026).
 - **Migration test:** `0013_lockdown_rls_function.sql` is Supabase-specific and is skipped by the PGlite test (asserted).
 
 ## Launch checklist
@@ -118,4 +118,4 @@ A browser check covered the public pages on desktop and mobile without a databas
 - [ ] Onboard a first set of real, verified employers and approved partner sources.
 - [ ] (Optional) Set the Gemini, Resend and WhatsApp template variables, and send a test alert to a staff account.
 - [ ] Check the scam-safety copy with a local partner (e.g. the Department of Labour) before promoting.
-- [ ] Decide what to do with the legacy `jobs` table.
+- [x] Remove the legacy `jobs` tables (migration 0020).

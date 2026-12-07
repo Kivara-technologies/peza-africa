@@ -67,11 +67,11 @@ function Onboarding({ onDone, onCancel }: { onDone: (id: number) => void; onCanc
           ))}
         </ol>
         <div className="mt-4 rounded-2xl bg-white p-4 ring-1 ring-peza-cream-dark/80">
-          <p className="font-extrabold text-peza-brown">Pricing</p>
+          <p className="flex flex-wrap items-center gap-2 font-extrabold text-peza-brown">Pricing <span className="rounded-full bg-peza-orange/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-peza-orange">Paid plans coming soon</span></p>
           {plans && plans.length > 0 ? (
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">{plans.map((p) => <li key={p.code} className="rounded-xl bg-peza-cream/60 p-3"><b className="text-peza-brown">{p.name}</b><span className="block text-[14px] font-bold text-peza-green">{p.priceNgwee == null ? "Price on request" : `K${(p.priceNgwee / 100).toLocaleString()}${p.billingPeriod && p.billingPeriod !== "once" ? ` / ${p.billingPeriod}` : ""}`}</span>{p.description && <span className="block text-[12px] text-stone-600">{p.description}</span>}</li>)}</ul>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">{plans.map((p) => <li key={p.code} className="rounded-xl bg-peza-cream/60 p-3"><b className="text-peza-brown">{p.name}</b><span className="block text-[14px] font-bold text-peza-green">{p.priceNgwee == null ? "Price on request" : `K${(p.priceNgwee / 100).toLocaleString()}${p.billingPeriod && p.billingPeriod !== "once" ? ` / ${p.billingPeriod}` : ""}`}</span>{p.description && <span className="block text-[12px] text-stone-600">{p.description}</span>}<span className="mt-1 block text-[11px] font-bold uppercase tracking-wide text-stone-500">Coming soon</span></li>)}</ul>
           ) : <p className="mt-1 text-[14px] text-stone-600">Posting opportunities is free. Optional paid promotion and recruitment packages will be listed here, always clearly labelled. Payment never affects verification or how verified listings rank.</p>}
-          <p className="mt-2 text-[12px] text-stone-500">Job seekers never pay to apply.</p>
+          <p className="mt-2 text-[12px] text-stone-500">Paid plans will be payable by mobile money and card. Until then, everything here is free. Job seekers never pay to apply.</p>
         </div>
       </section>
       <section className="rounded-3xl bg-white p-5 ring-1 ring-peza-cream-dark/80 lg:self-start"><h2 className="text-lg font-extrabold text-peza-brown">Create employer profile</h2><ProfileForm onCreated={onDone} />{onCancel && <button onClick={onCancel} className="mt-2 w-full text-center text-sm font-bold text-stone-500">Cancel</button>}</section>

@@ -6,7 +6,6 @@ import { orderRouter } from "./routers/order.js";
 import { walletRouter } from "./routers/wallet.js";
 import { supplierRouter } from "./routers/supplier.js";
 import { marketRouter } from "./routers/market.js";
-import { jobRouter } from "./routers/job.js";
 import { chatRouter } from "./routers/chat.js";
 import { notificationRouter } from "./routers/notification.js";
 import { vendorRouter } from "./routers/vendor.js";
@@ -28,7 +27,6 @@ export const appRouter = router({
   wallet: walletRouter,
   supplier: supplierRouter,
   market: marketRouter,
-  job: jobRouter,
   chat: chatRouter,
   notification: notificationRouter,
   vendor: vendorRouter,
