@@ -3,6 +3,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 const processBatch = vi.fn();
 vi.mock("../lib/outbox.js", () => ({ processBatch: (...a: unknown[]) => processBatch(...a) }));
 vi.mock("../lib/marketPrices.js", () => ({ syncMarketPrices: vi.fn() }));
+const syncBotCatalog = vi.fn();
+vi.mock("../lib/botCatalogSync.js", () => ({ syncBotCatalog: (...a: unknown[]) => syncBotCatalog(...a) }));
 
 const { cronRoutes, cronAuthorized } = await import("./cron.js");
 
@@ -42,5 +44,20 @@ describe("/cron/retry-queue", () => {
     const res = await cronRoutes.request("/retry-queue", { headers: { authorization: "Bearer s3cret" } });
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toMatch(/secret detail/);
+  });
+});
+
+describe("/cron/bot-catalog", () => {
+  beforeEach(() => { syncBotCatalog.mockReset().mockResolvedValue({ inserted: 1 }); process.env.CRON_SECRET = "s3cret"; process.env.CATALOG_SYNC_SECRET = "b0t"; });
+  it("accepts the cron secret or the bot's own secret, and nothing else", async () => {
+    expect((await cronRoutes.request("/bot-catalog", { headers: { authorization: "Bearer s3cret" } })).status).toBe(200);
+    expect((await cronRoutes.request("/bot-catalog", { method: "POST", headers: { authorization: "Bearer b0t" } })).status).toBe(200);
+    expect((await cronRoutes.request("/bot-catalog", { headers: { authorization: "Bearer nope" } })).status).toBe(401);
+    delete process.env.CRON_SECRET;
+    expect((await cronRoutes.request("/bot-catalog", { headers: { authorization: "Bearer b0t" } })).status).toBe(500); // still fails closed
+  });
+  it("passes the business filter and dry-run flag through", async () => {
+    await cronRoutes.request("/bot-catalog?business=abc&dry=1", { method: "POST", headers: { authorization: "Bearer b0t" } });
+    expect(syncBotCatalog).toHaveBeenCalledWith({ businessId: "abc", dryRun: true });
   });
 });
