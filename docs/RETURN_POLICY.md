@@ -43,4 +43,4 @@ Questions for the advocate:
 
 - `/returns` page, sitemap entry, `llms.txt` link, and the full policy text in the server-rendered body.
 - A link from the product page under the trust badges.
-- Not done until approved: `hasMerchantReturnPolicy` structured data on product pages (Google rich results and Merchant Center), and a "7-day returns" trust badge.
+- Added after approval (2026-12-07): `hasMerchantReturnPolicy` structured data on every product page (7-day window, customer pays change-of-mind returns, faulty items free, link to `/returns`) and a "7-day returns" trust badge. Both read `CHANGE_OF_MIND_DAYS`, so they follow the policy text.

@@ -1,5 +1,5 @@
 import { formatK } from "../../src/lib/money.js";
-import { RETURN_POLICY, RETURN_POLICY_SUMMARY } from "../../shared/returnPolicy.js";
+import { CHANGE_OF_MIND_DAYS, RETURN_POLICY, RETURN_POLICY_SUMMARY } from "../../shared/returnPolicy.js";
 import { SHIPPING_FEE_K, isPaymentMethodEnabled } from "../../shared/payments.js";
 import { SEO_CATEGORIES } from "../../shared/seoCategories.js";
 import { DEPARTMENTS, type Department } from "../../shared/opportunities.js";
@@ -14,8 +14,6 @@ export const PUBLIC_PAGES: Record<string, string> = {
 };
 const PRIVATE_PAGES = new Set(["cart", "orders", "wallet", "chat", "profile", "vendor", "settings", "language", "notifications", "login", "track", "rider", "admin", "chilimba"]);
 const PRIVATE_STORY_PAGES = new Set(["stories/mine", "stories/write"]);
-// Set this once your return policy is published, e.g. 7.
-const RETURN_DAYS: number | null = null;
 
 export interface SeoProduct { id: number; name: string; slug: string | null; price: string | number; image: string; stock: number; categorySlug: string | null; vendor: string }
 export interface Page { status: number; title: string; description: string; path: string; ogTitle?: string; ogDescription?: string; image?: string; noindex?: boolean; jsonLd?: object[]; ogType?: "website" | "article" }
@@ -68,10 +66,15 @@ export function productPage(p: SeoProduct): Page {
             shippingRate: { "@type": "MonetaryAmount", value: SHIPPING_FEE_K, currency: "ZMW" },
             shippingDestination: { "@type": "DefinedRegion", addressCountry: "ZM" },
           },
-          ...(RETURN_DAYS && { hasMerchantReturnPolicy: {
-            "@type": "MerchantReturnPolicy", applicableCountry: "ZM",
-            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow", merchantReturnDays: RETURN_DAYS,
-          } }),
+          // Mirrors the published policy at /returns (shared/returnPolicy.ts): change-of-mind returns
+          // within CHANGE_OF_MIND_DAYS at the customer's cost, faulty items returned free.
+          hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy", applicableCountry: "ZM", merchantReturnLink: `${SITE}/returns`,
+            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow", merchantReturnDays: CHANGE_OF_MIND_DAYS,
+            returnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+            itemDefectReturnFees: "https://schema.org/FreeReturn",
+            refundType: "https://schema.org/FullRefund",
+          },
         },
       },
       breadcrumbs(["Home", "/"], ...(category ? [[category, `/${p.categorySlug}`] as [string, string]] : []), [p.name, path]),
