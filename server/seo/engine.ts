@@ -154,7 +154,7 @@ Prefer long-tail and local phrasing (Kwacha, Lusaka, Copperbelt, cash on deliver
 /** Ties WhatsApp orders to the visit whose ref code the shopper sent us. */
 export async function linkWhatsAppOrders(db: Db): Promise<JobOutcome> {
   const msgs = await rows<{ phone: string; body: string; createdAt: Date }>(db, sql`
-    select phone, body, created_at as "createdAt" from wa_messages where direction = 'inbound' and created_at >= now() - interval '14 days' and body like '%PZ-%'`);
+    select phone, body, created_at as "createdAt" from wa_messages where direction in ('in', 'inbound') and created_at >= now() - interval '14 days' and body like '%PZ-%'`);
   let linked = 0, refs = 0;
   for (const m of msgs) {
     const ref = parseRefLabel(m.body);

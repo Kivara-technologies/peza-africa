@@ -28,7 +28,7 @@ Storefront honesty fixes in the same branch:
 
 ## 2. Switching it on (each step needs approval)
 
-1. **Apply the migration.** Run `db/migrations/0021_seo_engine.sql` in the Supabase SQL editor.
+1. **Apply the migration.** ✅ Applied to production on 2026-12-07, with the owner's approval: 16 tables, RLS on, no policies. For another environment, run `db/migrations/0021_seo_engine.sql` in the Supabase SQL editor.
    - It only adds tables and can be re-run safely. It changes no existing tables.
    - Until it is applied, the dashboard shows "SEO tables not installed", tracking beacons are dropped silently, and the storefront works as before.
 2. **Merge the PR.** Merging deploys to production. The three crons start on the next schedule.
@@ -79,7 +79,8 @@ Storefront honesty fixes in the same branch:
 ## 6. Known limits
 
 - **Home page.** `/` is served as the static `dist/index.html` by Vercel's file system before any rewrite runs. It keeps its static head, but gets no server-rendered body. A build-time step that writes the body into `index.html` would fix this. Not done yet.
-- **Platform tables in production only.** `orders.channel`, `orders.wa_phone` and `wa_messages` exist in production but not in the repo migrations. The WhatsApp link job relies on them.
+- **Platform tables in production only.** `orders.channel`, `orders.wa_phone` and `wa_messages` exist in production but not in the repo migrations. The WhatsApp link job relies on them. The Meta webhook stores inbound messages with `direction = 'in'`. The job reads that value as well as `'inbound'`.
+- **Infobip inbound.** `server/routers/paymentWebhook.ts` writes to `infobip_messages`, but that table does not exist in production (checked 2026-12-07). WhatsApp ref codes that arrive through Infobip are therefore not stored or linked. This was already the case before this branch, and this branch does not change it.
 - **Not built** (and why):
   - Merchant Center: needs real photos and a return policy.
   - Business Profile: eligibility not confirmed.
