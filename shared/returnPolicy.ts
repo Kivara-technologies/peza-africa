@@ -1,9 +1,9 @@
 /**
  * Peza returns and refunds policy: the single source for the /returns page.
  *
- * DRAFT. Must be reviewed by a Zambian advocate before it is published
- * (see docs/RETURN_POLICY.md for the legal notes and the open business decisions).
- * Do not add promises here that operations cannot keep.
+ * Reviewed and approved by the owner's lawyer (owner confirmation, 2026-12-07).
+ * Any change to this text needs legal sign-off again: update RETURN_POLICY_UPDATED
+ * and record it in docs/RETURN_POLICY.md. Do not add promises operations cannot keep.
  */
 import { SHIPPING_FEE_K } from "./payments.js";
 

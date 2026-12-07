@@ -1,10 +1,16 @@
-# Returns and refunds policy: legal notes and open decisions
+# Returns and refunds policy: legal basis and history
 
 The policy text is in `shared/returnPolicy.ts` and is shown at `/returns`.
 
-**Status: draft.** An AI assistant wrote it from public sources. It was **not** drafted or reviewed by a lawyer. A Zambian advocate must review it before it goes live, and the page must not claim it was written by lawyers.
+**Status: approved and live.** The draft was written by an AI assistant from public sources. On 2026-12-07 the owner confirmed that their lawyer reviewed and approved it, and asked for it to be published. Any later change to the text needs legal sign-off again: update `RETURN_POLICY_UPDATED` in `shared/returnPolicy.ts` and add a line to the change log below.
 
-## 1. Law it is based on (to be confirmed by the advocate)
+## Change log
+
+| Date | Change | Approved by |
+|---|---|---|
+| 2026-12-07 | First version published | Owner, after lawyer review |
+
+## 1. Law it is based on (reviewed by the owner's lawyer)
 
 | Source | What the draft relies on | Confidence |
 |---|---|---|
