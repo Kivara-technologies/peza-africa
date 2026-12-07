@@ -52,7 +52,8 @@ Storefront honesty fixes in the same branch:
 | Cron (UTC) | Lusaka | Jobs |
 |---|---|---|
 | `0 4 * * *` → `/api/cron/seo-daily` | 06:00 daily | technical_audit, search_console_pull, keyword_sync, whatsapp_order_links, competitor_monitor |
-| `30 4 * * 1` → `/api/cron/seo-weekly` | 06:30 Monday | keyword_seed, keyword_research, product_seo_proposals, social_drafts, content_opportunities, weekly_report |
+| `15 4 * * *` → `/api/cron/seo-sync` | 06:15 daily | gsc_index_status, ga4_pull, social_insights (own cron so each run stays inside the 30-second function limit) |
+| `30 4 * * 1` → `/api/cron/seo-weekly` | 06:30 Monday | keyword_seed, keyword_research, product_seo_proposals, social_drafts, content_opportunities, catalog_status, weekly_report |
 | `30 5 1 * *` → `/api/cron/seo-monthly` | 07:30 on the 1st | core_web_vitals, monthly_report |
 
 - Every run writes a row to `seo_job_runs`: status, duration, and the error if it failed.
@@ -110,3 +111,47 @@ Storefront honesty fixes in the same branch:
 - body rendering and overrides
 
 Before this PR, every job and dashboard query was also run against real Postgres (PGlite) in a one-off integration test. That test is not committed.
+
+## 9. Growth connectors (Search Console index, GA4, Meta, TikTok)
+
+These read data only. They never post, publish or change anything on Google, Meta or TikTok. Their tables come from `db/migrations/0023_growth_connectors.sql`, which only adds new tables and **is not applied yet**. Until it is, the new tabs say "not installed" and the jobs record `skipped`.
+
+| Connector | Daily or weekly job | Stored in | Dashboard tab |
+|---|---|---|---|
+| Search Console sitemaps + URL Inspection | `gsc_index_status` (06:15) | `seo_gsc_sitemaps`, `seo_url_inspections` | Search & index |
+| GA4 Data API: sessions, users, key events, purchases and revenue by date, source, medium, campaign and landing page | `ga4_pull` (06:15, re-pulls the last 4 days) | `ga4_acquisition_daily` | Analytics |
+| Facebook Page, Instagram, TikTok account insights | `social_insights` (06:15) | `social_insights`, `social_profiles` | Social |
+| Meta and TikTok catalogue status | `catalog_status` (Mondays) | `social_catalog_status` | Social |
+
+**How the data is joined:**
+- GA4 rows are matched to Peza's own sessions and orders on source / medium / campaign and on landing page.
+- **Revenue always comes from Peza orders.** GA4 revenue is shown only as a cross-check, so a sale is never counted twice.
+- Referral traffic from Facebook, Instagram, TikTok and WhatsApp is measured first-party, so it works before any platform API is connected.
+
+**Rules that keep it honest:**
+- A value the API doesn't return stays empty; it is never estimated. Search Console's "indexed" count is shown as "not reported" when Google leaves it out.
+- Meta and TikTok rename insight metrics. Each metric is requested on its own, and any metric the API rejects is listed in the dashboard with the platform's exact error. Fix it by changing the metric list variables below.
+
+### Credentials to obtain (all server-side, set in Vercel)
+
+| Variable | Needed for | How to get it |
+|---|---|---|
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Search Console, URL Inspection, GA4 | Google Cloud: create a project and a service account, enable the **Search Console API** and the **Google Analytics Data API**, then create a JSON key. Paste the JSON (or base64) into Vercel. |
+| `GSC_SITE_URL` (optional) | Search Console | Default `sc-domain:peza.africa`. Verify the domain property with a DNS TXT record, then add the service-account email as a user (Restricted is enough). |
+| `GSC_INSPECT_DAILY` (optional) | URL Inspection | URLs inspected per day. Default 20; the Google quota is about 2,000 per day. |
+| `GA4_PROPERTY_ID` | GA4 reporting | Numeric property ID (Admin → Property details), not the `G-` ID. Give the service account **Viewer** on the property. |
+| `VITE_GA4_MEASUREMENT_ID` | GA4 tag on the shop | `G-…` from the web data stream. Public by design. Approve a cookie notice first. |
+| `META_ACCESS_TOKEN` | Facebook, Instagram, catalogue | Meta Business Manager → Business settings → System users → generate a token for a Meta app with `pages_read_engagement`, `read_insights`, `instagram_basic`, `instagram_manage_insights` and `catalog_management`. The app needs App Review for these permissions and must be in Live mode. **Separate from the WhatsApp token**: the connector never reads WhatsApp/Infobip settings. |
+| `META_PAGE_ID` | Facebook Page insights | Page → About → Page transparency, or the Graph API Explorer. |
+| `META_IG_USER_ID` | Instagram insights | The Instagram professional account must be linked to the Page. The ID is the Page's `instagram_business_account` field. |
+| `META_CATALOG_ID` | Meta catalogue status | Commerce Manager → catalogue settings. A catalogue needs real product photos before listing products. |
+| `META_GRAPH_VERSION`, `META_PAGE_METRICS`, `META_IG_METRICS` (optional) | Meta | Defaults: `v23.0`, `page_post_engagements,page_views_total,page_daily_follows_unique`, `reach,views,profile_views,website_clicks,accounts_engaged`. Change them if Meta retires a metric. |
+| `TIKTOK_ACCESS_TOKEN`, `TIKTOK_BUSINESS_ID` | TikTok account insights | TikTok for Business developer portal: create an app approved for the Business (account) API scopes, then have the Peza TikTok Business account authorise it. The OAuth result gives the access token and business ID. |
+| `TIKTOK_BC_ID`, `TIKTOK_CATALOG_ID` | TikTok catalogue status | TikTok Business Center ID and catalogue ID. Check catalogue and TikTok Shop availability for Zambia first. |
+| `TIKTOK_ACCOUNT_FIELDS` (optional) | TikTok | Default `followers_count,profile_views,video_views,likes,comments,shares`. |
+
+After setting variables, use **Integrations → Test connections**. Each connector then shows its live result, or the exact error from Google, Meta or TikTok.
+
+**Not built, on purpose:**
+- Meta Pixel / Conversions API and TikTok Pixel / Events API. They send visitor data to the platforms, so they wait for an approved cookie notice.
+- Any posting or publishing.

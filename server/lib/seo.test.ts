@@ -19,6 +19,13 @@ describe("page tags", () => {
     expect(renderHead(productPage({ ...product, slug: "demo-x" }))).toContain("noindex");
     expect(renderHead(staticPage("cart"))).toContain("noindex");
   });
+  it("tells Google the product's return policy, matching /returns", () => {
+    const offer = (productPage(product).jsonLd[0] as { offers: { hasMerchantReturnPolicy: Record<string, unknown> } }).offers;
+    expect(offer.hasMerchantReturnPolicy).toMatchObject({
+      applicableCountry: "ZM", merchantReturnDays: 7, merchantReturnLink: "https://shop.peza.africa/returns",
+      returnFees: "https://schema.org/ReturnFeesCustomerResponsibility", itemDefectReturnFees: "https://schema.org/FreeReturn",
+    });
+  });
   it("returns 404 for unknown pages", () => expect(staticPage("nope").status).toBe(404));
   it("replaces the homepage tags", () => {
     const html = injectHead('<head><title>Home</title><link rel="canonical" href="/" /><meta property="og:title" content="Home" /></head>', "<title>$& New</title>");
