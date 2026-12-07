@@ -55,3 +55,56 @@ export const opportunityAlerts = pgTable("opportunity_alerts", { userId: uuid("u
 export const opportunityNotices = pgTable("opportunity_notices", { userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }), opportunityId: integer("opportunity_id").notNull().references(() => opportunities.id, { onDelete: "cascade" }), kind: text("kind").notNull(), channel: text("channel").notNull(), createdAt: tz("created_at").notNull().defaultNow() }, (t) => [primaryKey({ columns: [t.userId, t.opportunityId, t.kind, t.channel] })]);
 export const automationRuns = pgTable("automation_runs", { id: serial("id").primaryKey(), job: text("job").notNull(), status: text("status").notNull().default("running"), stats: jsonb("stats").notNull().default({}), error: text("error"), startedAt: tz("started_at").notNull().defaultNow(), finishedAt: tz("finished_at") });
 export const employerPlans = pgTable("employer_plans", { id: serial("id").primaryKey(), code: text("code").notNull().unique(), name: text("name").notNull(), description: text("description"), priceNgwee: integer("price_ngwee"), billingPeriod: text("billing_period"), features: jsonb("features").$type<string[]>().notNull().default([]), active: boolean("active").notNull().default(true), sortOrder: integer("sort_order").notNull().default(0), createdAt: tz("created_at").notNull().defaultNow() });
+
+
+// CRM and consent foundation mirror for Drizzle schema discovery.
+export const crmLeads = pgTable("crm_leads", {
+ id: uuid("id").primaryKey().defaultRandom(), leadType: text("lead_type").notNull(), lifecycleStatus: text("lifecycle_status").notNull().default("researched"),
+ businessName: text("business_name"), contactName: text("contact_name"), category: text("category"), description: text("description"),
+ country: text("country").notNull().default("Zambia"), province: text("province"), district: text("district"), town: text("town"),
+ website: text("website"), notes: text("notes"), dedupeKey: text("dedupe_key").notNull().unique(),
+ linkedProfileId: uuid("linked_profile_id").references(() => profiles.id,{onDelete:"set null"}),
+ assignedTo: uuid("assigned_to").references(() => profiles.id,{onDelete:"set null"}),
+ createdBy: uuid("created_by").references(() => profiles.id,{onDelete:"set null"}),
+ convertedAt: timestamp("converted_at",{withTimezone:true}), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+ updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const leadSources = pgTable("lead_sources", {
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ sourceType: text("source_type").notNull(), sourceName: text("source_name").notNull(), sourceUrl: text("source_url"),
+ collectionBasis: text("collection_basis").notNull(), termsNote: text("terms_note"), useReviewStatus: text("use_review_status").notNull().default("pending"),
+ reviewedBy: uuid("reviewed_by").references(()=>profiles.id,{onDelete:"set null"}), reviewedAt: timestamp("reviewed_at",{withTimezone:true}),
+ collectedAt: timestamp("collected_at",{withTimezone:true}).notNull().defaultNow(), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const channelIdentities = pgTable("channel_identities", {
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ channel: text("channel").notNull(), value: text("value").notNull(), normalizedValue: text("normalized_value").notNull(),
+ isPrimary: boolean("is_primary").notNull().default(false), verificationStatus: text("verification_status").notNull().default("unverified"),
+ verifiedAt: timestamp("verified_at",{withTimezone:true}), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},(t)=>({channelIdentityUnique:unique().on(t.channel,t.normalizedValue)}));
+export const leadScores = pgTable("lead_scores", {
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ score: numeric("score",{precision:5,scale:2}).notNull(), confidence: text("confidence").notNull().default("medium"),
+ factors: jsonb("factors").notNull().default({}), scoringVersion: text("scoring_version").notNull(),
+ scoredBy: text("scored_by").notNull().default("system"), scoredAt: timestamp("scored_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const consentRecords = pgTable("consent_records", {
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ identityId: uuid("identity_id").notNull().references(()=>channelIdentities.id,{onDelete:"cascade"}),
+ channel: text("channel").notNull(), purpose: text("purpose").notNull(), eventStatus: text("event_status").notNull(),
+ legalBasis: text("legal_basis").notNull().default("consent"), evidenceType: text("evidence_type").notNull(), evidenceReference: text("evidence_reference"),
+ capturedAt: timestamp("captured_at",{withTimezone:true}).notNull().defaultNow(), recordedBy: uuid("recorded_by").references(()=>profiles.id,{onDelete:"set null"}), notes: text("notes"),
+});
+export const crmActivities = pgTable("crm_activities", {
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ actorType: text("actor_type").notNull(), actorId: uuid("actor_id").references(()=>profiles.id,{onDelete:"set null"}),
+ activityType: text("activity_type").notNull(), channel: text("channel"), summary: text("summary").notNull(),
+ metadata: jsonb("metadata").notNull().default({}), createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const salesOpportunities = pgTable("sales_opportunities", {
+ id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
+ title: text("title").notNull(), stage: text("stage").notNull().default("new"), estimatedValue: numeric("estimated_value",{precision:14,scale:2}),
+ currency: text("currency").notNull().default("ZMW"), ownerId: uuid("owner_id").references(()=>profiles.id,{onDelete:"set null"}),
+ nextActionAt: timestamp("next_action_at",{withTimezone:true}), outcomeNote: text("outcome_note"),
+ createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(), updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+});
