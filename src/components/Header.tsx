@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Search, ShoppingCart, Bell, Wallet, Menu, X, Sparkles, User } from "lucide-react";
+import { Search, ShoppingCart, Bell, Wallet, Menu, X, Sparkles, User, ShieldCheck } from "lucide-react";
 import { useCart } from "@/App";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
@@ -89,6 +89,11 @@ export default function Header() {
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+            {user?.role === "admin" && (
+              <button aria-label="Admin console" title="PEZA Admin console" onClick={() => navigate("/admin")} className="mr-0.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-peza-brown px-2.5 text-xs font-bold text-peza-gold shadow-sm ring-1 ring-peza-gold/30 transition hover:bg-peza-brown/90 sm:px-3">
+                <ShieldCheck className="h-4 w-4" /><span className="hidden sm:inline">Admin</span>
+              </button>
+            )}
             <button aria-label="Wallet" className={`${iconButton} hidden sm:flex`} onClick={() => navigate("/wallet")}>
               <Wallet className="h-5 w-5" />
             </button>
@@ -127,7 +132,7 @@ export default function Header() {
               <span className="inline-flex items-center gap-1 rounded-full bg-peza-gold/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-peza-gold"><Sparkles className="h-3 w-3" /> Top</span>
             </div>
             <div className="flex flex-col gap-2">
-              {[{ label: "Home", path: "/", icon: "🏠" },{ label: "Shop", path: "/shop", icon: "🏪" },{ label: "My Cart", path: "/cart", icon: "🛒" },{ label: "My Orders", path: "/orders", icon: "📦" },{ label: "My Wallet", path: "/wallet", icon: "💰" },{ label: "Messages", path: "/chat", icon: "💬" },{ label: "Find Work", path: "/jobs", icon: "💼" },{ label: "Suppliers Hub", path: "/suppliers", icon: "🏭" },{ label: "Market Prices", path: "/market-prices", icon: "📈" },{ label: "Shipping Calculator", path: "/shipping", icon: "🚢" },{ label: "My Profile", path: "/profile", icon: "👤" }].map((item) => (
+              {[...(user?.role === "admin" ? [{ label: "Admin console", path: "/admin", icon: "🛡️" }] : []),{ label: "Home", path: "/", icon: "🏠" },{ label: "Shop", path: "/shop", icon: "🏪" },{ label: "My Cart", path: "/cart", icon: "🛒" },{ label: "My Orders", path: "/orders", icon: "📦" },{ label: "My Wallet", path: "/wallet", icon: "💰" },{ label: "Messages", path: "/chat", icon: "💬" },{ label: "Find Work", path: "/jobs", icon: "💼" },{ label: "Suppliers Hub", path: "/suppliers", icon: "🏭" },{ label: "Market Prices", path: "/market-prices", icon: "📈" },{ label: "Shipping Calculator", path: "/shipping", icon: "🚢" },{ label: "My Profile", path: "/profile", icon: "👤" }].map((item) => (
                 <button key={item.path} className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-left transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-peza-gold/40" onClick={() => { navigate(item.path); setMenuOpen(false); }}>
                   <span className="text-xl">{item.icon}</span><span className="text-lg font-medium text-white">{item.label}</span>
                 </button>
