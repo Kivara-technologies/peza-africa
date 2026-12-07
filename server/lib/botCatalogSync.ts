@@ -12,7 +12,8 @@ import { slugify } from "../../shared/stories.js";
  * real https://shop.peza.africa/product/<id> links. Design: docs/BOT_CATALOG_SYNC.md.
  *
  * The bot side owns what the seller typed (name, price, photo, availability,
- * business name, category). The shop owns everything else: seller approval,
+ * business name, category). The shop owns everything else: seller approval
+ * (new bot sellers start approved; the shop can suspend them),
  * stock, featured/deal flags, ratings, slug. A shop row is tied to its source
  * row by `source_ref` = "wa-bot:<uuid>", so re-runs update instead of duplicating.
  */
@@ -148,7 +149,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export async function syncBotCatalog(opts: SyncOptions = {}): Promise<SyncResult> {
   const dry = !!opts.dryRun;
-  const autoApprove = opts.autoApprove ?? process.env.BOT_SELLERS_AUTO_APPROVE === "1";
+  // Bot sellers go live without admin review (decided 2026-12-07); BOT_SELLERS_AUTO_APPROVE=0 queues them as pending instead.
+  const autoApprove = opts.autoApprove ?? process.env.BOT_SELLERS_AUTO_APPROVE !== "0";
   if (opts.businessId && !UUID_RE.test(opts.businessId)) throw new Error("business must be a uuid");
   const src = sourceFromEnv();
   const result: SyncResult = {

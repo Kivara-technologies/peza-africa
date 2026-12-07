@@ -87,8 +87,8 @@ describe("syncBotCatalog, end to end", () => {
     expect(patches).toEqual([]);
   });
 
-  it("first run creates a pending vendor and hidden products (no links yet)", async () => {
-    const r = await syncBotCatalog();
+  it("with approval required, the first run creates a pending vendor and hidden products (no links yet)", async () => {
+    const r = await syncBotCatalog({ autoApprove: false });
     expect(r).toMatchObject({ inserted: 2, vendorsCreated: 2, errors: [], writtenBack: 0 });
     expect(r.skipped).toEqual({ "no price": 1, "category:services": 1 });
     expect(r.links[tomatoes.id]).toBeNull();
@@ -133,7 +133,7 @@ describe("syncBotCatalog, end to end", () => {
     bot.bot_products.push(tomatoes);
   });
 
-  it("adopts an existing shop account with the same WhatsApp number", async () => {
+  it("by default adopts an existing shop account with the same WhatsApp number and lists it at once", async () => {
     const existingId = randomUUID();
     await db.execute(sql`insert into profiles (id, name, phone, role) values (${existingId}, 'WhatsApp customer', '+260955555555', 'customer')`);
     const shopper = biz({ name: "Chanda Fashions", whatsapp_number: "0955555555", category: "fashion" });
@@ -142,7 +142,11 @@ describe("syncBotCatalog, end to end", () => {
     const r = await syncBotCatalog({ businessId: shopper.id });
     expect(r).toMatchObject({ vendorsLinked: 1, vendorsCreated: 0, inserted: 1, businesses: 1, products: 1 });
     expect((await shopRow(dress.id))?.vendor_id).toBe(existingId);
-    expect(await one(db, sql`select seller_status, business_name, source_ref from profiles where id = ${existingId}`)).toEqual({ seller_status: "pending", business_name: "Chanda Fashions", source_ref: `wa-bot:${shopper.id}` });
+    expect(await one(db, sql`select seller_status, role, business_name, source_ref from profiles where id = ${existingId}`)).toEqual({ seller_status: "approved", role: "vendor", business_name: "Chanda Fashions", source_ref: `wa-bot:${shopper.id}` });
+    const id = (await shopRow(dress.id))!.id;
+    expect(r.links[dress.id]).toBe(id);
+    expect(dress.shop_product_id).toBe(id);
+    expect((await publicCaller().product.byId({ id }))?.name).toBe("Chitenge dress");
   });
 
   it("a targeted run leaves other sellers alone", async () => {

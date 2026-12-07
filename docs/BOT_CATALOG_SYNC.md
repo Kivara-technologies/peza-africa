@@ -48,7 +48,7 @@ that the bot can link to.
 | `products.is_active` | **bot** | true only if available, priced, mappable and the business is `active`; bot deletions → false |
 | `products.stock`, `featured`, `is_deal`, `rating`, `review_count`, `compare_price`, `layby_months` | **shop** | DB defaults on insert, never touched again |
 | `products.slug` | **shop** | set once on insert (`<name>-<uuid prefix>`) |
-| `profiles.seller_status`, `role` | **shop** | new vendor → `pending` (or `approved` with `BOT_SELLERS_AUTO_APPROVE=1`); never changed after |
+| `profiles.seller_status`, `role` | **shop** | new vendor → `approved` / `vendor` (`pending` with `BOT_SELLERS_AUTO_APPROVE=0`); never changed after |
 | `profiles.business_name` | bot, first time only | set when empty; the shop may edit it later |
 | `profiles.phone`, `name`, `address`, `business_type` | bot, on creation | from the business; shop-owned afterwards |
 | `bot_products.shop_product_id` | **shop** (written back) | shop product id while the page is visible to the public, else null |
@@ -101,14 +101,19 @@ that if it matters.
 * Products are never deleted (orders reference them); they are deactivated.
 * A targeted run (`?business=`) only deactivates that seller's products.
 
-## Seller approval: decision needed
+## Seller approval: auto-approved (decided 2026-12-07)
 
 The shop only shows products from sellers whose `seller_status = 'approved'`.
-Bot sellers are unvetted, so by default they arrive as **pending** in the shop's
-admin seller queue: their products exist but stay hidden, and the bot keeps
-falling back to category links until an admin approves them. Set
-`BOT_SELLERS_AUTO_APPROVE=1` on the shop to list them straight away (only
-affects sellers the sync creates or adopts; it never overrides a decision).
+Bot sellers are **approved automatically** when the sync first creates or adopts
+their shop profile, so their products go live on the first sync and the bot can
+link them straight away. They are unvetted: review them after the fact in the
+admin seller list and suspend anyone who shouldn't be selling; suspension hides
+all their products and the bot stops linking them at the next sync.
+
+The sync never overrides a decision already made in the shop (an adopted
+profile that was rejected or suspended stays that way). To go back to admin
+review before listing, set `BOT_SELLERS_AUTO_APPROVE=0` on the shop: new bot
+sellers then arrive as `pending` in the admin queue.
 
 ## Rollout (nothing below has been done)
 
@@ -122,11 +127,11 @@ affects sellers the sync creates or adopts; it never overrides a decision).
    but reports `writeBack: "column missing"` and the bot sends no product links.
 3. **Shop env (Vercel):** `BOT_SUPABASE_URL=https://omcqiterzqphavtfxhns.supabase.co`,
    `BOT_SUPABASE_SERVICE_ROLE_KEY`, `CATALOG_SYNC_SECRET` (new random value),
-   optional `BOT_SELLERS_AUTO_APPROVE=1`.
+   optional `BOT_SELLERS_AUTO_APPROVE=0` to require admin approval.
 4. **Bot env (Vercel):** the same `CATALOG_SYNC_SECRET`; optional `SHOP_BASE_URL`.
 5. Deploy the shop, run `GET /api/cron/bot-catalog?dry=1` with the cron secret and
-   read the counts, then run it for real. Approve sellers in the admin queue
-   (unless auto-approving) and run again, or wait for the daily run.
+   read the counts, then run it for real. Then skim the new sellers in the admin
+   seller list and suspend any that shouldn't be live.
 6. Deploy the bot.
 
 ## Limits
