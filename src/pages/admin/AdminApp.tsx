@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2, UserRoundSearch } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { Avatar } from "./ui";
@@ -16,7 +16,7 @@ const Messages = lazy(() => import("./Messages"));
 const Activity = lazy(() => import("./Activity"));
 const Stories = lazy(() => import("./Stories"));
 const Importer = lazy(() => import("../AdminProductImporter"));
-const Seo = lazy(() => import("./Seo"));
+const Seo = lazy(() => import("./Seo"));\nconst Crm = lazy(() => import("./Crm"));
 const OppOverview = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppOverview })));
 const OppListings = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppListings })));
 const OppEmployers = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppEmployers })));
@@ -36,7 +36,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     { to: "/admin/riders", label: "Riders", icon: Bike, badge: "riders" },
   ] },
   { group: "Content", items: [{ to: "/admin/stories", label: "Stories", icon: Newspaper, badge: "stories" }] },
-  { group: "Growth", items: [{ to: "/admin/seo", label: "SEO & growth", icon: TrendingUp }] },
+  { group: "Growth", items: [{ to: "/admin/seo", label: "SEO & growth", icon: TrendingUp }, { to: "/admin/crm", label: "CRM & sales", icon: UserRoundSearch }] },
   { group: "Opportunities", items: [
     { to: "/admin/opportunities", label: "Overview", icon: Briefcase },
     { to: "/admin/opportunities/listings", label: "Listings", icon: ClipboardCheck, badge: "oppListings" },
@@ -143,7 +143,7 @@ export default function AdminApp() {
               <Route path="activity" element={<Activity />} />
               <Route path="stories" element={<Stories />} />
               <Route path="import" element={<Importer />} />
-              <Route path="seo" element={<Seo />} />
+              <Route path="seo" element={<Seo />} />\n              <Route path="crm" element={<Crm />} />
               <Route path="opportunities" element={<OppOverview />} />
               <Route path="opportunities/listings" element={<OppListings />} />
               <Route path="opportunities/employers" element={<OppEmployers />} />
