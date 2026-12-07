@@ -1,5 +1,6 @@
 import { Link, useParams, useNavigate } from "react-router";
-import { Truck, Banknote, MessageCircle, Heart, Share2, Minus, Plus, Check, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Truck, Banknote, MessageCircle, Heart, Share2, Minus, Plus, Check, Eye, EyeOff, Loader2, RotateCcw } from "lucide-react";
+import { CHANGE_OF_MIND_DAYS } from "../../shared/returnPolicy";
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useCart } from "@/App";
@@ -181,6 +182,7 @@ export default function ProductDetail() {
           {[
             { icon: Truck, label: "Delivery in Zambia" },
             { icon: Banknote, label: "Cash on delivery" },
+            { icon: RotateCcw, label: `${CHANGE_OF_MIND_DAYS}-day returns` },
             { icon: MessageCircle, label: "Order on WhatsApp" },
           ].map(({ icon: Icon, label }) => (
             <div key={label} className="flex flex-col items-center gap-1 text-center">
@@ -189,7 +191,7 @@ export default function ProductDetail() {
             </div>
           ))}
         </div>
-        <p className="mt-2 text-center text-xs text-gray-500">Check it at delivery, or return most items within 7 days. <Link to="/returns" className="font-bold text-peza-orange">Returns policy</Link></p>
+        <p className="mt-2 text-center text-xs text-gray-500">Check it at delivery, or return most items within {CHANGE_OF_MIND_DAYS} days. <Link to="/returns" className="font-bold text-peza-orange">Returns policy</Link></p>
 
         {/* Payment Methods */}
         <div className="flex justify-center gap-6 mt-4 text-xs text-gray-500 font-medium">
