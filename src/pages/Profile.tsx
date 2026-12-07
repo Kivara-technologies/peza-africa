@@ -9,7 +9,7 @@ function getMenuItems(t: (key: TranslationKey) => string) { return [
   { icon: Package, label: "My Orders", path: "/orders", color: "bg-blue-50 text-blue-600" },
   { icon: Wallet, label: "My Wallet", path: "/wallet", color: "bg-green-50 text-green-600" },
   { icon: Globe2, label: "About Us", path: "/about", color: "bg-amber-50 text-amber-700" },
-  { icon: Briefcase, label: "Find Work", path: "/jobs", color: "bg-purple-50 text-purple-600" },
+  { icon: Briefcase, label: "Opportunities", path: "/opportunities", color: "bg-purple-50 text-purple-600" },
   { icon: Factory, label: "Suppliers Hub", path: "/suppliers", color: "bg-amber-50 text-amber-600" },
   { icon: BarChart3, label: "Vendor Dashboard", path: "/vendor", color: "bg-orange-50 text-orange-600" },
   { icon: Bell, label: t("profile.menu.notifications"), path: "/notifications", color: "bg-red-50 text-red-600" },

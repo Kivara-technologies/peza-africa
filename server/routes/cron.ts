@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { timingSafeEqual } from "node:crypto";
 import { processBatch } from "../lib/outbox.js";
 import { syncMarketPrices } from "../lib/marketPrices.js";
+import { runMaintenance } from "../lib/opportunityAutomation.js";
 
 /** Constant-time check of `Authorization: Bearer <CRON_SECRET>`. */
 export function cronAuthorized(authHeader: string | null | undefined, secret: string | undefined): boolean {
@@ -31,3 +32,8 @@ cronRoutes.post("/retry-queue", retryQueue);
 
 // ?dry=1 reports what would be published without saving it.
 cronRoutes.get("/market-prices", guarded("market-prices", (c) => syncMarketPrices({ dryRun: c.req.query("dry") === "1" })));
+
+// Opportunities upkeep: expire listings, closing-soon reminders, link checks, alert digests.
+const opportunities = guarded("opportunities", () => runMaintenance());
+cronRoutes.get("/opportunities", opportunities);
+cronRoutes.post("/opportunities", opportunities);

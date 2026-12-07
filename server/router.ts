@@ -6,7 +6,6 @@ import { orderRouter } from "./routers/order.js";
 import { walletRouter } from "./routers/wallet.js";
 import { supplierRouter } from "./routers/supplier.js";
 import { marketRouter } from "./routers/market.js";
-import { jobRouter } from "./routers/job.js";
 import { chatRouter } from "./routers/chat.js";
 import { notificationRouter } from "./routers/notification.js";
 import { vendorRouter } from "./routers/vendor.js";
@@ -15,6 +14,10 @@ import { riderRouter } from "./routers/rider.js";
 import { importerRouter } from "./routers/importer.js";
 import { adminRouter } from "./routers/admin.js";
 import { storiesRouter } from "./routers/stories.js";
+import { opportunitiesRouter } from "./routers/opportunities.js";
+import { employerRouter } from "./routers/employer.js";
+import { oppAdminRouter } from "./routers/oppAdmin.js";
+import { assistantRouter } from "./routers/assistant.js";
 
 export const appRouter = router({
   auth: authRouter,
@@ -24,7 +27,6 @@ export const appRouter = router({
   wallet: walletRouter,
   supplier: supplierRouter,
   market: marketRouter,
-  job: jobRouter,
   chat: chatRouter,
   notification: notificationRouter,
   vendor: vendorRouter,
@@ -33,6 +35,10 @@ export const appRouter = router({
   importer: importerRouter,
   admin: adminRouter,
   stories: storiesRouter,
+  opps: opportunitiesRouter,
+  employer: employerRouter,
+  oppAdmin: oppAdminRouter,
+  assistant: assistantRouter,
 });
 
 export type AppRouter = typeof appRouter;

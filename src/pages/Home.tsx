@@ -234,8 +234,8 @@ export default function Home() {
 
       <section className="px-3 sm:px-4 mt-6">
         <div className="grid md:grid-cols-2 gap-3">
-          <div className="bg-gradient-to-br from-peza-green to-green-700 rounded-xl p-5 text-white cursor-pointer" onClick={() => navigate("/jobs")}>
-            <Briefcase className="w-8 h-8 mb-2" /><h3 className="text-lg font-bold">Find Work in Africa</h3>
+          <div className="bg-gradient-to-br from-peza-green to-green-700 rounded-xl p-5 text-white cursor-pointer" onClick={() => navigate("/opportunities")}>
+            <Briefcase className="w-8 h-8 mb-2" /><h3 className="text-lg font-bold">Jobs, gigs & training</h3>
             <p className="text-white/80 text-sm mt-1 mb-3">Jobs, gigs and opportunities across Zambia and beyond.</p>
             <span className="inline-flex items-center gap-1 bg-peza-gold text-peza-brown text-xs font-bold px-3 py-2 rounded-lg">Browse Jobs <ArrowRight className="w-3 h-3" /></span>
           </div>

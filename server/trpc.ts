@@ -122,7 +122,9 @@ export async function createContext(req: Request) {
     }
   }
 
-  return { user, db };
+  // Best-effort client address for rate limiting (Vercel sets x-forwarded-for).
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
+  return { user, db, ip };
 }
 
 export type Context = Awaited<ReturnType<typeof createContext>>;
