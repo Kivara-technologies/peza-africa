@@ -129,11 +129,11 @@ export const crmRouter = router({
   const [r]=await rows<{id:string;leadId:string}>(ctx.db,sql`update lead_sources set use_review_status=${input.decision},reviewed_by=${ctx.user.id},reviewed_at=now() where id=${input.sourceId} returning id,lead_id as "leadId"`);
   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead source not found"});
   await ctx.db.execute(sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,summary,metadata)
-   values(${r.leadId},'human',${ctx.user.id},'source_added',${`Source use review: ${input.decision}`},${JSON.stringify({sourceId:r.id,decision:input.decision})}::jsonb)`);
+   values(${r.leadId},'human',${ctx.user.id},'note_added',${`Source use review: ${input.decision}`},${JSON.stringify({sourceId:r.id,decision:input.decision})}::jsonb)`);
   return {reviewed:true};
  }),
  updateLeadStatus: crmProcedure.input(z.object({leadId:z.string().uuid(),status:z.enum(["researched","qualified","contactable","engaged","converted","disqualified","suppressed"])})).mutation(async ({ctx,input})=>{
-  const [r]=await rows<{id:string;previous:string}>(ctx.db,sql`update crm_leads set lifecycle_status=${input.status},updated_at=now() where id=${input.leadId} returning id,lifecycle_status as previous`);
+  const [r]=await rows<{id:string;previous:string}>(ctx.db,sql`update crm_leads set lifecycle_status=${input.status},converted_at=case when ${input.status}='converted' then coalesce(converted_at,now()) else converted_at end,updated_at=now() where id=${input.leadId} returning id`);
   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead not found"});
   await ctx.db.execute(sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,summary,metadata)
    values(${input.leadId},'human',${ctx.user.id},'status_changed',${`Lead status set to ${input.status}`},${JSON.stringify({status:input.status})}::jsonb)`);
@@ -158,12 +158,14 @@ export const crmRouter = router({
   checkMarketingConsent(ctx.db,input.identityId,input.channel)
  ),
  recordScore: crmProcedure.input(z.object({leadId:z.string().uuid(),score:z.number().min(0).max(100),confidence:z.enum(["low","medium","high"]).default("medium"),factors:z.record(z.string(),z.unknown()).default({}),scoringVersion:z.string().trim().min(1).max(80)})).mutation(async ({ctx,input})=>{
-  const [r]=await rows<{id:string}>(ctx.db,sql`insert into lead_scores(lead_id,score,confidence,factors,scoring_version,scored_by)
-   select id,${input.score},${input.confidence},${JSON.stringify(input.factors)}::jsonb,${input.scoringVersion},${ctx.user.id} from crm_leads where id=${input.leadId} returning id`);
-  if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead not found"});
-  await ctx.db.execute(sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,summary,metadata)
-   values(${input.leadId},'human',${ctx.user.id},'score_recorded','Lead score recorded',${JSON.stringify({score:input.score,confidence:input.confidence,scoringVersion:input.scoringVersion})}::jsonb)`);
-  return {id:r.id};
+  return ctx.db.transaction(async tx=>{
+   const [r]=await rows<{id:string}>(tx,sql`insert into lead_scores(lead_id,score,confidence,factors,scoring_version,scored_by)
+    select id,${input.score},${input.confidence},${JSON.stringify(input.factors)}::jsonb,${input.scoringVersion},${ctx.user.id} from crm_leads where id=${input.leadId} returning id`);
+   if(!r) throw new TRPCError({code:"NOT_FOUND",message:"Lead not found"});
+   await tx.execute(sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,summary,metadata)
+    values(${input.leadId},'human',${ctx.user.id},'score_recorded','Lead score recorded',${JSON.stringify({score:input.score,confidence:input.confidence,scoringVersion:input.scoringVersion})}::jsonb)`);
+   return {id:r.id};
+  });
  }),
  addActivity: crmProcedure.input(z.object({leadId:z.string().uuid(),activityType:z.enum(["note_added","handoff"]),channel:z.enum(["whatsapp","phone","email","facebook","instagram","tiktok","website","internal"]).default("internal"),summary:z.string().trim().min(2).max(1000),metadata:z.record(z.string(),z.unknown()).default({})})).mutation(async ({ctx,input})=>{
   const [r]=await rows<{id:string}>(ctx.db,sql`insert into crm_activities(lead_id,actor_type,actor_id,activity_type,channel,summary,metadata)
