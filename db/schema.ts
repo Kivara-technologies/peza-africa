@@ -90,7 +90,7 @@ export const leadScores = pgTable("lead_scores", {
 });
 export const consentRecords = pgTable("consent_records", {
  id: uuid("id").primaryKey().defaultRandom(), leadId: uuid("lead_id").notNull().references(()=>crmLeads.id,{onDelete:"cascade"}),
- identityId: uuid("identity_id").notNull().references(()=>channelIdentities.id,{onDelete:"cascade"}),
+ identityId: uuid("identity_id").notNull().references(()=>channelIdentities.id,{onDelete:"restrict"}),
  channel: text("channel").notNull(), purpose: text("purpose").notNull(), eventStatus: text("event_status").notNull(),
  legalBasis: text("legal_basis").notNull().default("consent"), evidenceType: text("evidence_type").notNull(), evidenceReference: text("evidence_reference"),
  capturedAt: timestamp("captured_at",{withTimezone:true}).notNull().defaultNow(), recordedBy: uuid("recorded_by").references(()=>profiles.id,{onDelete:"set null"}), notes: text("notes"),
