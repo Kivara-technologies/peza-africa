@@ -37,3 +37,44 @@ export async function checkSearchConsole(env: NodeJS.ProcessEnv = process.env, f
     return { ok: true, detail: `Access: ${data.permissionLevel ?? "unknown"}` };
   } catch (e) { return { ok: false, detail: e instanceof Error ? e.message : "error" }; }
 }
+
+// ---------------------------------------------------------- sitemaps and index status
+
+export interface GscSitemap { path: string; lastSubmitted: string | null; lastDownloaded: string | null; isPending: boolean; warnings: number; errors: number; submitted: number; indexed: number | null }
+
+const num = (v: unknown) => (v === undefined || v === null || v === "" ? 0 : Number(v));
+
+/** Sitemaps Google knows for the property, with submitted vs indexed counts as Google reports them. */
+export async function fetchSitemaps(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fetch = fetch): Promise<GscSitemap[]> {
+  const token = await googleAccessToken([SCOPES.searchConsole], env, fetchImpl);
+  const res = await fetchImpl(`https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(gscSite(env))}/sitemaps`, { headers: { authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Search Console sitemaps failed (${res.status})`);
+  const data = (await res.json()) as { sitemap?: { path: string; lastSubmitted?: string; lastDownloaded?: string; isPending?: boolean; warnings?: string; errors?: string; contents?: { submitted?: string; indexed?: string }[] }[] };
+  return (data.sitemap ?? []).map((s) => {
+    const contents = s.contents ?? [];
+    const hasIndexed = contents.some((c) => c.indexed !== undefined);
+    return {
+      path: s.path, lastSubmitted: s.lastSubmitted ?? null, lastDownloaded: s.lastDownloaded ?? null, isPending: !!s.isPending,
+      warnings: num(s.warnings), errors: num(s.errors),
+      submitted: contents.reduce((t, c) => t + num(c.submitted), 0),
+      // Google stopped filling "indexed" for most properties; null means "not reported", never 0.
+      indexed: hasIndexed ? contents.reduce((t, c) => t + num(c.indexed), 0) : null,
+    };
+  });
+}
+
+export interface GscInspection { url: string; verdict: string | null; coverageState: string | null; indexingState: string | null; robotsTxtState: string | null; pageFetchState: string | null; lastCrawlTime: string | null; googleCanonical: string | null; userCanonical: string | null }
+
+/** URL Inspection API (quota about 2,000 calls per property per day). Read-only. */
+export async function inspectUrl(url: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: Fetch = fetch): Promise<GscInspection> {
+  const token = await googleAccessToken([SCOPES.searchConsole], env, fetchImpl);
+  const res = await fetchImpl("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ inspectionUrl: url, siteUrl: gscSite(env), languageCode: "en-GB" }),
+  });
+  if (!res.ok) throw new Error(`URL inspection failed for ${url} (${res.status})`);
+  const data = (await res.json()) as { inspectionResult?: { indexStatusResult?: Record<string, string | undefined> } };
+  const r = data.inspectionResult?.indexStatusResult ?? {};
+  return { url, verdict: r.verdict ?? null, coverageState: r.coverageState ?? null, indexingState: r.indexingState ?? null, robotsTxtState: r.robotsTxtState ?? null,
+    pageFetchState: r.pageFetchState ?? null, lastCrawlTime: r.lastCrawlTime ?? null, googleCanonical: r.googleCanonical ?? null, userCanonical: r.userCanonical ?? null };
+}

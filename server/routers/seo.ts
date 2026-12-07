@@ -8,8 +8,11 @@ import { parseServiceAccount } from "../seo/google.js";
 import { checkSearchConsole, gscSite } from "../seo/searchConsole.js";
 import { geminiConfigured, geminiModel } from "../seo/gemini.js";
 import { classifyIntent, conversionRelevance } from "../seo/keywords.js";
-import { PLATFORM_CAPABILITIES } from "../seo/social.js";
 import { SCHEDULES, jobFn, runJob, runSchedule, type JobName, type Schedule } from "../seo/engine.js";
+import { checkGa4, ga4Property } from "../seo/analytics.js";
+import { checkMeta, metaConfig, metaMissing } from "../seo/meta.js";
+import { checkTikTok, tiktokMissing } from "../seo/tiktok.js";
+import { analytics, indexStatus, social } from "../seo/connectorQueries.js";
 
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin account required" });
@@ -28,6 +31,25 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 type Status = "connected" | "configured" | "not_connected" | "not_built";
+
+/** Meta and TikTok rows: "needs" names the exact env vars still missing, then the approvals behind them. */
+function socialIntegrations(env: NodeJS.ProcessEnv, lastOk: Record<string, string | null>): Integration[] {
+  const m = metaMissing(env), t = tiktokMissing(env), c = metaConfig(env);
+  const status = (missing: string[], job: string): Status => (missing.length ? "not_connected" : lastOk[job] ? "connected" : "configured");
+  const metaToken = "System-user access token from Meta Business Manager (Business settings > System users), separate from the WhatsApp token, with pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights and catalog_management (read)";
+  return [
+    { key: "facebook_page", name: "Facebook Page insights", status: status(m.page, "social_insights"), detail: m.page.length ? `Missing: ${m.page.join(", ")}` : `Page ${c.pageId}, Graph API ${c.version}`,
+      needs: m.page.length ? [`Set ${m.page.join(" and ")} in Vercel`, metaToken, "Meta App in Live mode with the permissions approved through App Review"] : [] },
+    { key: "instagram", name: "Instagram insights", status: status(m.instagram, "social_insights"), detail: m.instagram.length ? `Missing: ${m.instagram.join(", ")}` : `Account ${c.igUserId}`,
+      needs: m.instagram.length ? [`Set ${m.instagram.join(" and ")} in Vercel`, "Instagram professional (business or creator) account linked to the Facebook Page", "META_IG_USER_ID is the Instagram business account id from the Page's instagram_business_account field"] : [] },
+    { key: "meta_catalog", name: "Meta Commerce catalogue status", status: status(m.catalog, "catalog_status"), detail: m.catalog.length ? `Missing: ${m.catalog.join(", ")}` : `Catalogue ${c.catalogId}`,
+      needs: m.catalog.length ? [`Set ${m.catalog.join(" and ")} in Vercel`, "Create a catalogue in Commerce Manager (real product photos needed before listing products)"] : [] },
+    { key: "tiktok_account", name: "TikTok account insights", status: status(t.account, "social_insights"), detail: t.account.length ? `Missing: ${t.account.join(", ")}` : "TikTok API for Business",
+      needs: t.account.length ? [`Set ${t.account.join(" and ")} in Vercel`, "TikTok Business account + a TikTok for Business developer app approved for the Business (account) API scopes", "Authorise the app on the Peza account (OAuth) to get the access token and business_id"] : [] },
+    { key: "tiktok_catalog", name: "TikTok catalogue status", status: status(t.catalog, "catalog_status"), detail: t.catalog.length ? `Missing: ${t.catalog.join(", ")}` : "TikTok catalogue",
+      needs: t.catalog.length ? [`Set ${t.catalog.join(" and ")} in Vercel`, "TikTok Business Center with a catalogue (check catalogue and TikTok Shop availability for Zambia first)"] : [] },
+  ];
+}
 export interface Integration { key: string; name: string; status: Status; detail: string; needs: string[] }
 
 /** What is actually set up. "configured" = credentials present but not yet proven by a live call. */
@@ -39,7 +61,7 @@ export function integrationStatus(env: NodeJS.ProcessEnv, lastOk: Record<string,
       needs: ["Verify the domain property sc-domain:peza.africa (DNS TXT record)", "Create a Google Cloud service account, enable the Search Console API", "Add the service account email as a user on the property", "Set GOOGLE_SERVICE_ACCOUNT_JSON (and GSC_SITE_URL if not sc-domain:peza.africa) in Vercel"] },
     { key: "ga4_events", name: "GA4 events (shop)", status: env.VITE_GA4_MEASUREMENT_ID ? "configured" : "not_connected", detail: env.VITE_GA4_MEASUREMENT_ID ? `Measurement ID ${env.VITE_GA4_MEASUREMENT_ID}` : "Shop events are recorded first-party only",
       needs: ["Create a GA4 property and web data stream", "Set VITE_GA4_MEASUREMENT_ID in Vercel and redeploy", "Mark 'purchase' and 'generate_lead' as key events in GA4"] },
-    { key: "ga4_data", name: "GA4 reporting API", status: sa && env.GA4_PROPERTY_ID ? "configured" : "not_connected", detail: env.GA4_PROPERTY_ID ? `Property ${env.GA4_PROPERTY_ID}` : "Not set",
+    { key: "ga4_data", name: "GA4 reporting API", status: proven("ga4_pull", sa && ga4Property(env) ? "configured" : "not_connected"), detail: env.GA4_PROPERTY_ID ? `Property ${env.GA4_PROPERTY_ID}` : "Not set",
       needs: ["Enable the Google Analytics Data API on the same Cloud project", "Give the service account Viewer access to the GA4 property", "Set GA4_PROPERTY_ID"] },
     { key: "pagespeed", name: "PageSpeed Insights", status: proven("core_web_vitals", env.PAGESPEED_API_KEY ? "configured" : "not_connected"), detail: env.PAGESPEED_API_KEY ? "API key set" : "Keyless quota is exhausted; a key is required",
       needs: ["Create an API key in Google Cloud restricted to the PageSpeed Insights API", "Set PAGESPEED_API_KEY"] },
@@ -48,8 +70,9 @@ export function integrationStatus(env: NodeJS.ProcessEnv, lastOk: Record<string,
     { key: "whatsapp_attribution", name: "WhatsApp enquiry attribution", status: "connected", detail: "First-party ref codes in click-to-chat messages; read from incoming messages. The Infobip/Meta number setup is untouched.", needs: [] },
     { key: "merchant_center", name: "Google Merchant Center", status: "not_built", detail: "Blocked until products have real photos and a published return policy", needs: ["Merchant Center account with shop.peza.africa verified and claimed", "Return policy page", "Real product photos", "Approval to build the product feed"] },
     { key: "business_profile", name: "Google Business Profile", status: "not_built", detail: "Only if Peza has a real address or service area that meets Google's rules", needs: ["Confirm eligibility", "Verify the listing", "Apply for Business Profile API access"] },
-    { key: "meta", name: "Meta (Facebook/Instagram) catalogue + Conversions API", status: "not_built", detail: PLATFORM_CAPABILITIES.facebook.publishing, needs: ["Business Manager with verified domain", "Pixel ID + Conversions API token (separate from the WhatsApp token)", "Catalogue ID", "Cookie notice approved"] },
-    { key: "tiktok", name: "TikTok Pixel / Events API", status: "not_built", detail: PLATFORM_CAPABILITIES.tiktok.publishing, needs: ["TikTok Business Center", "Pixel ID + Events API token", "Check TikTok Shop availability in Zambia"] },
+    ...socialIntegrations(env, lastOk),
+    { key: "pixels", name: "Meta Pixel / Conversions API and TikTok Pixel / Events API", status: "not_built", detail: "Ad pixels send visitor data to Meta and TikTok, so they wait for a cookie and consent notice. Referral traffic from these platforms is already measured first-party.",
+      needs: ["Approve a cookie/consent notice", "Pixel ID + Conversions API token (Meta), Pixel ID + Events API token (TikTok)", "Approval to build"] },
   ];
 }
 
@@ -277,12 +300,23 @@ export const seoRouter = router({
 
   checkIntegrations: adminProcedure.mutation(async () => {
     const out: Record<string, { ok: boolean; detail: string }> = {};
-    if (parseServiceAccount(process.env.GOOGLE_SERVICE_ACCOUNT_JSON)) out.search_console = await checkSearchConsole();
+    const env = process.env;
+    if (parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON)) out.search_console = await checkSearchConsole();
+    if (parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON) && ga4Property(env)) out.ga4_data = await checkGa4();
+    if (metaConfig(env).token) { const r = await checkMeta(); for (const k of ["facebook_page", "instagram", "meta_catalog"]) out[k] = r; }
+    if (!tiktokMissing(env).account.length) { const r = await checkTikTok(); for (const k of ["tiktok_account", "tiktok_catalog"]) out[k] = r; }
     return out;
   }),
 
+  /** Search Console sitemaps and URL inspection results. */
+  indexStatus: adminProcedure.query(({ ctx }) => guard(() => indexStatus(ctx.db))),
+  /** GA4 acquisition joined with first-party sessions and orders. */
+  analytics: adminProcedure.input(z.object({ days })).query(({ ctx, input }) => guard(() => analytics(ctx.db, input.days))),
+  /** Facebook, Instagram and TikTok insights, first-party referral traffic, catalogue status. */
+  social: adminProcedure.input(z.object({ days })).query(({ ctx, input }) => guard(() => social(ctx.db, input.days))),
+
   /** Run a schedule or one job now (same code as the cron). */
-  run: adminProcedure.input(z.object({ schedule: z.enum(["daily", "weekly", "monthly"]).optional(), job: z.string().max(60).optional() })).mutation(async ({ ctx, input }) => {
+  run: adminProcedure.input(z.object({ schedule: z.enum(["daily", "sync", "weekly", "monthly"]).optional(), job: z.string().max(60).optional() })).mutation(async ({ ctx, input }) => {
     if (!(await seoInstalled(ctx.db))) throw new TRPCError({ code: "PRECONDITION_FAILED", message: new SeoNotInstalled().message });
     await ctx.db.insert(schema.adminAuditLog).values({ actorId: ctx.user.id, action: "seo.run", targetType: "seo_job", targetId: input.job ?? input.schedule ?? "?", detail: {} });
     if (input.job) {

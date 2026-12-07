@@ -6,8 +6,9 @@ import type { AppRouter } from "../../../server/router";
 import { trpc } from "@/providers/trpc";
 import { Badge, Button, Card, Empty, PageHeader, Panel, SearchBox, Stat, Table, Tabs } from "./ui";
 import { cx, k, useDebounced } from "./format";
+import { Analytics, SearchIndex, Social } from "./SeoConnectors";
 
-type Tab = "overview" | "attribution" | "keywords" | "approvals" | "technical" | "content" | "competitors" | "automation" | "integrations";
+type Tab = "overview" | "attribution" | "analytics" | "search" | "social" | "keywords" | "approvals" | "technical" | "content" | "competitors" | "automation" | "integrations";
 
 const CHANNEL_LABEL: Record<string, string> = {
   organic_search: "Google & search (organic)", paid_search: "Search ads", paid_social: "Social ads", social: "Social (Facebook, Instagram, TikTok…)",
@@ -42,7 +43,8 @@ export default function Seo() {
           {[7, 28, 90].map((d) => <option key={d} value={d}>Last {d} days</option>)}
         </select>} />
       <div className="mb-5"><Tabs value={tab} onChange={setTab} options={[
-        { value: "overview", label: "Overview" }, { value: "attribution", label: "Sales attribution" }, { value: "keywords", label: "Keywords" },
+        { value: "overview", label: "Overview" }, { value: "attribution", label: "Sales attribution" }, { value: "analytics", label: "Analytics" },
+        { value: "search", label: "Search & index" }, { value: "social", label: "Social" }, { value: "keywords", label: "Keywords" },
         { value: "approvals", label: "Approvals", count: pending }, { value: "technical", label: "Technical" }, { value: "content", label: "Content & social" },
         { value: "competitors", label: "Competitors" }, { value: "automation", label: "Automation" }, { value: "integrations", label: "Integrations" },
       ]} /></div>
@@ -57,6 +59,9 @@ export default function Seo() {
           <>
             {tab === "overview" && <Overview d={data} goTo={setTab} />}
             {tab === "attribution" && <Attribution days={days} channels={data.channels} />}
+            {tab === "analytics" && <Analytics days={days} integrations={data.integrations} />}
+            {tab === "search" && <SearchIndex integrations={data.integrations} />}
+            {tab === "social" && <Social days={days} integrations={data.integrations} />}
             {tab === "keywords" && <Keywords />}
             {tab === "approvals" && <Approvals />}
             {tab === "technical" && <Technical d={data} />}
@@ -383,9 +388,10 @@ function Automation({ jobs, onRan }: { jobs: OverviewData["jobs"]; onRan: () => 
   return (
     <div className="space-y-4">
       <Card title="Schedules (Africa/Lusaka)">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([["daily", "Daily 06:00", "Technical audit, Search Console pull, keyword sync, WhatsApp order links, competitor checks"],
-            ["weekly", "Mondays 06:30", "Keyword seeds and research, product SEO drafts, social drafts, content opportunities, weekly report"],
+            ["sync", "Daily 06:15", "Search Console sitemaps and URL inspection, GA4 acquisition, Facebook, Instagram and TikTok insights"],
+            ["weekly", "Mondays 06:30", "Keyword seeds and research, product SEO drafts, social drafts, content opportunities, Meta and TikTok catalogue status, weekly report"],
             ["monthly", "1st of the month 07:30", "Core Web Vitals (PageSpeed) and monthly report"]] as const).map(([s, when, what]) => (
             <div key={s} className="rounded-lg border border-stone-200 p-3">
               <p className="text-sm font-medium capitalize">{s} <span className="font-normal text-stone-500">· {when}</span></p><p className="mt-1 text-xs text-stone-500">{what}</p>
@@ -404,7 +410,8 @@ function Automation({ jobs, onRan }: { jobs: OverviewData["jobs"]; onRan: () => 
 }
 
 function Integrations({ items }: { items: { key: string; name: string; status: string; detail: string; needs: string[] }[] }) {
-  const check = trpc.seo.checkIntegrations.useMutation({ onSuccess: (r) => { const sc = r.search_console; toast[sc?.ok ? "success" : "error"](sc ? `Search Console: ${sc.detail}` : "Nothing to test yet"); } });
+  const [results, setResults] = useState<Record<string, { ok: boolean; detail: string }>>({});
+  const check = trpc.seo.checkIntegrations.useMutation({ onSuccess: (r) => { setResults(r); const list = Object.values(r); toast[list.length && list.every((x) => x.ok) ? "success" : list.length ? "error" : "info"](list.length ? `${list.filter((x) => x.ok).length} of ${list.length} connections work` : "Nothing to test yet: no credentials are set"); } });
   const icon = (s: string) => s === "connected" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : s === "configured" ? <KeyRound className="h-4 w-4 text-amber-600" /> : s === "not_built" ? <AlertTriangle className="h-4 w-4 text-stone-400" /> : <XCircle className="h-4 w-4 text-stone-400" />;
   const label: Record<string, string> = { connected: "Connected", configured: "Credentials set, not yet proven", not_connected: "Not connected", not_built: "Not built yet" };
   return (
@@ -414,6 +421,7 @@ function Integrations({ items }: { items: { key: string; name: string; status: s
         <div key={i.key} className="rounded-lg border border-stone-200 p-3">
           <div className="flex items-center gap-2">{icon(i.status)}<p className="text-sm font-medium">{i.name}</p><span className="ml-auto text-xs text-stone-500">{label[i.status] ?? i.status}</span></div>
           <p className="mt-1 text-xs text-stone-500">{i.detail}</p>
+          {results[i.key] && <p className={cx("mt-1 text-xs", results[i.key].ok ? "text-emerald-700" : "text-rose-700")}>Live test: {results[i.key].detail}</p>}
           {i.status !== "connected" && i.needs.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-stone-600">{i.needs.map((x) => <li key={x}>{x}</li>)}</ul>}
         </div>
       ))}

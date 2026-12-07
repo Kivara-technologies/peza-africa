@@ -37,12 +37,13 @@ cronRoutes.post("/retry-queue", retryQueue);
 cronRoutes.get("/market-prices", guarded("market-prices", (c) => syncMarketPrices({ dryRun: c.req.query("dry") === "1" })));
 
 // SEO engine. Lusaka 06:00 daily, Monday 06:30 weekly, 1st of the month 07:30 (see vercel.json, UTC).
-const seoSchedule = (schedule: "daily" | "weekly" | "monthly") => guarded(`seo-${schedule}`, async () => {
+const seoSchedule = (schedule: "daily" | "sync" | "weekly" | "monthly") => guarded(`seo-${schedule}`, async () => {
   const { db } = await import("../../db/index.js");
   const { runSchedule } = await import("../seo/engine.js");
   return runSchedule(db, schedule, "cron");
 });
 cronRoutes.get("/seo-daily", seoSchedule("daily"));
+cronRoutes.get("/seo-sync", seoSchedule("sync")); // Search Console index, GA4, Meta/TikTok insights: 06:15 Lusaka
 cronRoutes.get("/seo-weekly", seoSchedule("weekly"));
 cronRoutes.get("/seo-monthly", seoSchedule("monthly"));
 // Opportunities upkeep: expire listings, closing-soon reminders, link checks, alert digests.
