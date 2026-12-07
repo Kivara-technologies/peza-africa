@@ -14,6 +14,7 @@ import { chilimbaRouter } from "./routers/chilimba.js";
 import { riderRouter } from "./routers/rider.js";
 import { importerRouter } from "./routers/importer.js";
 import { adminRouter } from "./routers/admin.js";
+import { storiesRouter } from "./routers/stories.js";
 
 export const appRouter = router({
   auth: authRouter,
@@ -31,6 +32,7 @@ export const appRouter = router({
   rider: riderRouter,
   importer: importerRouter,
   admin: adminRouter,
+  stories: storiesRouter,
 });
 
 export type AppRouter = typeof appRouter;

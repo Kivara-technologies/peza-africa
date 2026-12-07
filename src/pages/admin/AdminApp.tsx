@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { Avatar } from "./ui";
@@ -14,9 +14,10 @@ const Products = lazy(() => import("./Products"));
 const People = lazy(() => import("./People"));
 const Messages = lazy(() => import("./Messages"));
 const Activity = lazy(() => import("./Activity"));
+const Stories = lazy(() => import("./Stories"));
 const Importer = lazy(() => import("../AdminProductImporter"));
 
-type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" };
+type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" | "stories" };
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: "", items: [{ to: "/admin", label: "Overview", icon: LayoutDashboard }] },
   { group: "Commerce", items: [
@@ -28,6 +29,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     { to: "/admin/sellers", label: "Sellers", icon: Store, badge: "sellers" },
     { to: "/admin/riders", label: "Riders", icon: Bike, badge: "riders" },
   ] },
+  { group: "Content", items: [{ to: "/admin/stories", label: "Stories", icon: Newspaper, badge: "stories" }] },
   { group: "Platform", items: [
     { to: "/admin/people", label: "Customers & staff", icon: Users },
     { to: "/admin/messages", label: "WhatsApp messages", icon: MessageSquareWarning, badge: "messages" },
@@ -123,6 +125,7 @@ export default function AdminApp() {
               <Route path="people" element={<People />} />
               <Route path="messages" element={<Messages />} />
               <Route path="activity" element={<Activity />} />
+              <Route path="stories" element={<Stories />} />
               <Route path="import" element={<Importer />} />
               <Route path="product-import" element={<Navigate to="/admin/import" replace />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />

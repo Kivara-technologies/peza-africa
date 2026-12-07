@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import PremiumProductCard from "@/components/PremiumProductCard";
+import HomeStories from "@/components/stories/HomeStories";
 import { getShopDestination } from "@/lib/shopNavigation";
 import { premiumBanners } from "@/data/premiumBanners";
 import { FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/data/fallbackCatalog";
@@ -228,6 +229,8 @@ export default function Home() {
       <ProductRail title={CATEGORY_ROWS[5].title} products={babyProducts} onViewAll={() => navigate("/shop?cat=baby-kids")} />
       <ProductRail title={CATEGORY_ROWS[6].title} products={agroProducts} onViewAll={() => navigate("/shop?cat=agro")} />
       <ProductRail title={CATEGORY_ROWS[7].title} products={autoProducts} onViewAll={() => navigate("/shop?cat=auto")} />
+
+      <HomeStories />
 
       <section className="px-3 sm:px-4 mt-6">
         <div className="grid md:grid-cols-2 gap-3">
