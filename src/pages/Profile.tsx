@@ -2,7 +2,7 @@ import { useNavigate } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
-import { Package, Wallet, Briefcase, Factory, Bell, Globe, TrendingUp, Ship, Settings, LogOut, ChevronRight, BarChart3, ShieldCheck, Sparkles, Pencil, Bike, Globe2 } from "lucide-react";
+import { Package, Wallet, Briefcase, Factory, Bell, Globe, TrendingUp, Ship, Settings, LogOut, ChevronRight, BarChart3, ShieldCheck, Sparkles, Pencil, Bike, Globe2, RotateCcw } from "lucide-react";
 
 import { formatK } from "@/lib/money";
 function getMenuItems(t: (key: TranslationKey) => string) { return [
@@ -16,6 +16,7 @@ function getMenuItems(t: (key: TranslationKey) => string) { return [
   { icon: Globe, label: t("profile.menu.language"), path: "/language", color: "bg-indigo-50 text-indigo-600" },
   { icon: TrendingUp, label: t("profile.menu.market_prices"), path: "/market-prices", color: "bg-cyan-50 text-cyan-600" },
   { icon: Ship, label: t("profile.menu.shipping_calculator"), path: "/shipping", color: "bg-teal-50 text-teal-600" },
+  { icon: RotateCcw, label: "Returns & Refunds", path: "/returns", color: "bg-rose-50 text-rose-600" },
   { icon: Bike, label: t("profile.menu.rider_dashboard"), path: "/rider", color: "bg-lime-50 text-lime-600" },
   { icon: Settings, label: t("profile.menu.settings"), path: "/settings", color: "bg-gray-50 text-gray-600" },
 ]; }
