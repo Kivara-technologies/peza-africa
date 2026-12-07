@@ -1,10 +1,9 @@
-import { useNavigate, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Home, LayoutGrid, ShoppingCart, User, MessageCircle } from "lucide-react";
 import { useCart } from "@/App";
 import { useLanguage } from "@/lib/i18n";
 
 export default function BottomNav() {
-  const navigate = useNavigate();
   const location = useLocation();
   const { count } = useCart();
   const { t } = useLanguage();
@@ -41,8 +40,8 @@ export default function BottomNav() {
 
           return (
             <div key={tab.path} className="contents">
-              <button
-                onClick={() => navigate(tab.path)}
+              <Link
+                to={tab.path}
                 className={`flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition-all relative ${isActive ? "text-peza-orange" : "text-gray-400 hover:text-gray-600"}`}
                 aria-label={tab.label}
               >
@@ -60,7 +59,7 @@ export default function BottomNav() {
                 {isActive && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-5 h-0.5 bg-peza-orange rounded-b" />
                 )}
-              </button>
+              </Link>
               {whatsappFab}
             </div>
           );

@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { PAYMENT_METHODS, DEFAULT_PAYMENT_METHOD, COD_EXPLAINER, COMING_SOON_LABEL, MOBILE_MONEY_NOTE, SHIPPING_FEE_K, type PaymentMethod } from "../../shared/payments";
 
 import { formatK } from "@/lib/money";
+import { sessionIdForOrder, track } from "@/lib/attribution";
+import { ga4Event, ga4Purchase } from "@/lib/ga4";
 export default function Cart() {
   const navigate = useNavigate();
   const { items, removeItem, updateQuantity, total, count, clearCart } = useCart();
@@ -15,8 +17,15 @@ export default function Cart() {
   const [deliveryPhone, setDeliveryPhone] = useState("");
   const [checkingOut, setCheckingOut] = useState(false);
 
+  // Attribution runs beside checkout: it never blocks or changes the order.
+  const linkOrder = trpc.attribution.linkOrder.useMutation({ onError: () => {} });
   const createOrder = trpc.order.create.useMutation({
-    onSuccess: () => {
+    onSuccess: (order) => {
+      try {
+        const sessionId = sessionIdForOrder();
+        if (sessionId) linkOrder.mutate({ orderId: order.id, sessionId });
+        ga4Purchase({ id: order.id, orderNumber: order.orderNumber, total: order.total, items: items.map((i) => ({ id: i.productId, name: i.name, price: i.price, quantity: i.quantity })) });
+      } catch { /* never block the confirmation */ }
       toast.success("Order placed — pay cash when your delivery arrives.");
       clearCart();
       navigate("/orders");
@@ -55,6 +64,8 @@ export default function Cart() {
       return;
     }
     setCheckingOut(true);
+    track("checkout_start", { value: total });
+    ga4Event("begin_checkout", { currency: "ZMW", value: total });
 
     createOrder.mutate({
       paymentMethod,

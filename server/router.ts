@@ -14,6 +14,8 @@ import { riderRouter } from "./routers/rider.js";
 import { importerRouter } from "./routers/importer.js";
 import { adminRouter } from "./routers/admin.js";
 import { storiesRouter } from "./routers/stories.js";
+import { attributionRouter } from "./routers/attribution.js";
+import { seoRouter } from "./routers/seo.js";
 import { opportunitiesRouter } from "./routers/opportunities.js";
 import { employerRouter } from "./routers/employer.js";
 import { oppAdminRouter } from "./routers/oppAdmin.js";
@@ -35,6 +37,8 @@ export const appRouter = router({
   importer: importerRouter,
   admin: adminRouter,
   stories: storiesRouter,
+  attribution: attributionRouter,
+  seo: seoRouter,
   opps: opportunitiesRouter,
   employer: employerRouter,
   oppAdmin: oppAdminRouter,

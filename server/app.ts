@@ -6,6 +6,7 @@ import { createContext } from "./trpc.js";
 import { paymentWebhookRoutes } from "./routers/paymentWebhook.js";
 import { whatsappRoutes } from "./routes/whatsapp.js";
 import { cronRoutes } from "./routes/cron.js";
+import { trackRoutes } from "./routes/track.js";
 
 export const app = new Hono().basePath("/api");
 const DEFAULT_ALLOWED_ORIGINS = ["https://www.peza.africa", "https://peza.africa", "https://shop.peza.africa"];
@@ -15,6 +16,7 @@ app.use("/*", cors({ origin: (origin) => { if (!origin) return undefined; if (al
 app.route("/webhooks", paymentWebhookRoutes);
 app.route("/whatsapp", whatsappRoutes);
 app.route("/cron", cronRoutes);
+app.route("/t", trackRoutes);
 
 app.all("/trpc/*", (c) => fetchRequestHandler({ endpoint: "/api/trpc", req: c.req.raw, router: appRouter, createContext: () => createContext(c.req.raw), onError: ({ path, error }) => {
   if (error.code !== "INTERNAL_SERVER_ERROR") return;
