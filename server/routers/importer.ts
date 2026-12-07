@@ -39,7 +39,7 @@ export const importerRouter = router({
           toInsert.push({
             name: row.name.trim(), description: row.description?.trim() || null, price: row.price.toString(), comparePrice: row.comparePrice?.toString() ?? null,
             image: row.image, categoryId: category.id, categorySlug: category.slug, vendorId: null, vendor: row.vendor?.trim() || row.source || "PEZA Marketplace",
-            rating: (row.rating ?? 4.5).toString(), reviewCount: row.reviewCount ?? 0, whatsappNumber: row.whatsappNumber || null, stock: row.stock ?? 100,
+            rating: "0", reviewCount: 0, // ratings come only from real customer reviews; CSV rating columns are ignored whatsappNumber: row.whatsappNumber || null, stock: row.stock ?? 100,
             slug: `${normalize(row.name)}-${Date.now()}-${i}`,
           });
           imported += 1;

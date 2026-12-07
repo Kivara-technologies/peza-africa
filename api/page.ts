@@ -1,7 +1,7 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import {
-  CATEGORIES, applyOverride, employerSeoPage, injectBody, injectHead, listingBody, opportunityPage, productBody, productPage, renderBody, renderHead, simpleBody, staticPage, storyPage,
+  CATEGORIES, applyOverride, returnsBody, employerSeoPage, injectBody, injectHead, listingBody, opportunityPage, productBody, productPage, renderBody, renderHead, simpleBody, staticPage, storyPage,
   type BodyContent, type SeoOpportunity, type SeoOverride,
 } from "../server/lib/seo.js";
 import { rows } from "../server/lib/sql.js";
@@ -89,6 +89,7 @@ export async function GET(req: Request): Promise<Response> {
   if (!body && page.status === 200 && !page.noindex) {
     // "/" never reaches this function: Vercel serves dist/index.html for it directly (see docs/SEO_ENGINE.md).
     if (CATEGORIES[listing]) body = listingBody(listing, await list(sql`select id, name, price from products where ${REAL} and category_slug = ${listing} order by featured desc, id desc limit 48`));
+    else if (listing === "returns") body = returnsBody();
     else if (listing === "stories") {
       const stories = await optional(async () => (await db.execute(sql`select slug, title from stories where status = 'published' order by published_at desc nulls last limit 20`)) as unknown as { slug: string; title: string }[], []);
       body = { ...simpleBody(page), sections: [{ heading: "Latest stories", links: stories.map((s) => ({ href: `/stories/${s.slug}`, text: s.title })) }] };

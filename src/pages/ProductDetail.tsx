@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from "react-router";
+import { Link, useParams, useNavigate } from "react-router";
 import { Truck, Banknote, MessageCircle, Heart, Share2, Minus, Plus, Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
@@ -189,6 +189,7 @@ export default function ProductDetail() {
             </div>
           ))}
         </div>
+        <p className="mt-2 text-center text-xs text-gray-500">Check it at delivery, or return most items within 7 days. <Link to="/returns" className="font-bold text-peza-orange">Returns policy</Link></p>
 
         {/* Payment Methods */}
         <div className="flex justify-center gap-6 mt-4 text-xs text-gray-500 font-medium">
