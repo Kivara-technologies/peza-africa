@@ -81,14 +81,15 @@ retail/services to `/shop`.
 
 `products.image` is NOT NULL. A product with a seller photo uses it for both
 `image` and `real_photo` (the shop shows its "✓ REAL PHOTO" badge). A product
-without one gets `https://shop.peza.africa/images/product-photo-coming-soon.svg`
-(a neutral "Photo coming soon / Ask the seller" card, never a stock photo of some
-other item) and `real_photo = null`. When the seller later adds a photo in the
-bot, the next sync replaces it.
+without one gets `https://shop.peza.africa/images/product-photo-coming-soon.png`
+(a neutral 800×800 "Photo coming soon / Ask the seller" card, never a stock photo
+of some other item) and `real_photo = null`. When the seller later adds a photo in
+the bot, the next sync replaces it.
 
-Caveat: WhatsApp and Facebook link previews ignore SVG `og:image`s, so a shared
-link to a no-photo product previews with title only. A PNG placeholder would fix
-that if it matters.
+The placeholder is a PNG, not the SVG it was drawn from
+(`product-photo-coming-soon.svg`), because WhatsApp and Facebook link previews
+ignore SVG `og:image`s. Rows synced earlier with the SVG are switched to the PNG
+on the next run, since `image` is bot-owned.
 
 ## Idempotency
 
