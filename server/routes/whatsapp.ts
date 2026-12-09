@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, schema } from "../../db/index.js";
-import { getProvider } from "../lib/whatsapp.js";
+import { getProvider, createInfobipProvider } from "../lib/whatsapp.js";
 import { normalizeZambianPhone, maskPhone } from "../lib/phone.js";
 import { handleMessage } from "../bot/engine.js";
 import { dbStore, loadSession, saveSession, ensureWhatsAppProfile } from "../bot/store.js";
@@ -75,6 +75,51 @@ whatsappRoutes.post("/", async (c) => {
     }
   }
   // Delivery receipts, reactions etc. also land here: acknowledge everything valid.
+  return c.json({ ok: true });
+});
+
+/** True when the request carries INFOBIP_WEBHOOK_SECRET: in x-webhook-secret, as a Basic auth password, or as ?secret=. */
+export function infobipAuthorized(secret: string, header: string | undefined, authorization: string | undefined, query: string | undefined): boolean {
+  const same = (given: string | undefined) => {
+    if (!given) return false;
+    const a = Buffer.from(given), b = Buffer.from(secret);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+  let basic: string | undefined;
+  if (authorization?.startsWith("Basic ")) {
+    const decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8");
+    basic = decoded.includes(":") ? decoded.slice(decoded.indexOf(":") + 1) : decoded;
+  }
+  return same(header) || same(basic) || same(query);
+}
+
+const infobipSchema = z.object({
+  results: z.array(z.object({
+    messageId: z.string().min(1),
+    from: z.string().min(5),
+    message: z.object({ type: z.string().optional(), text: z.string().optional() }).passthrough().optional(),
+  }).passthrough()).default([]),
+}).passthrough();
+
+// Infobip inbound WhatsApp (the +260 573 322 357 number). Same bot, same session store; replies go back through Infobip.
+whatsappRoutes.post("/infobip", async (c) => {
+  const secret = process.env.INFOBIP_WEBHOOK_SECRET;
+  if (!secret) return c.json({ error: "Webhook is not configured" }, 503);
+  if (!infobipAuthorized(secret, c.req.header("x-webhook-secret"), c.req.header("authorization"), c.req.query("secret"))) return c.json({ error: "Unauthorized" }, 401);
+
+  const parsed = infobipSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Unexpected payload" }, 400);
+
+  const provider = createInfobipProvider();
+  for (const r of parsed.data.results) {
+    const text = r.message?.text;
+    const isText = !r.message?.type || r.message.type.toUpperCase() === "TEXT";
+    try {
+      await processInbound({ id: r.messageId, from: r.from, type: isText && text != null ? "text" : (r.message?.type ?? "unknown").toLowerCase(), text: isText && text != null ? { body: text } : undefined }, provider);
+    } catch (e) {
+      console.error(`[whatsapp] infobip message from ${maskPhone(r.from)} failed:`, e instanceof Error ? e.message : e);
+    }
+  }
   return c.json({ ok: true });
 });
 
