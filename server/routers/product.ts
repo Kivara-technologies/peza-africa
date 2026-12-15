@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, publicProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
-import { and, asc, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { visibleProduct } from "../lib/catalog.js";
 
 export const productRouter = router({
@@ -23,19 +23,17 @@ export const productRouter = router({
       if (input.category) {
         // A parent category (e.g. "beauty") also lists the products filed under its
         // sub-categories (e.g. "mens-perfume"), so shoppers browsing the parent see everything.
-        const [parent] = await ctx.db
-          .select({ id: schema.categories.id })
-          .from(schema.categories)
-          .where(eq(schema.categories.slug, input.category))
-          .limit(1);
-        const children = parent
-          ? await ctx.db
-              .select({ slug: schema.categories.slug })
-              .from(schema.categories)
-              .where(eq(schema.categories.parentId, parent.id))
-          : [];
-        const slugs = [input.category, ...children.map((c) => c.slug)];
-        conditions.push(inArray(schema.products.categorySlug, slugs));
+        // One round trip: the sub-category lookup is a subquery instead of two extra queries
+        // (the homepage fires about 8 of these at once, and each extra hop is a network round trip).
+        conditions.push(
+          or(
+            eq(schema.products.categorySlug, input.category),
+            inArray(
+              schema.products.categorySlug,
+              sql`(select c.slug from categories c where c.parent_id = (select p.id from categories p where p.slug = ${input.category} limit 1))`,
+            ),
+          ),
+        );
       }
       if (input.search) {
         conditions.push(
