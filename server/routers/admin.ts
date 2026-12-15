@@ -4,6 +4,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { router, protectedProcedure, invalidateProfileCache } from "../trpc.js";
 import { schema } from "../../db/index.js";
 import { dispatchNow } from "../lib/outbox.js";
+import { rows } from "../lib/sql.js";
 import { SELLER_DECISIONS, SELLER_STATUSES, sellerDecisionAllowed, type SellerDecision } from "../lib/catalog.js";
 
 /** Signed-in admins only. */
@@ -12,8 +13,6 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   return next();
 });
 
-type Db = { execute: (q: SQL) => Promise<unknown> };
-async function rows<T>(db: Db, q: SQL): Promise<T[]> { return (await db.execute(q)) as unknown as T[]; }
 
 const SALES = sql`('paid','processing','shipped','delivered')`;
 const CANCELLABLE = ["pending", "paid", "processing"];
@@ -32,7 +31,7 @@ export const adminRouter = router({
         (select coalesce(sum(total),0)::float8 from orders where status in ${SALES}) as "gmv",
         (select coalesce(sum(total),0)::float8 from orders where status in ${SALES} and created_at >= now() - interval '30 days') as "gmv30",
         (select coalesce(sum(total),0)::float8 from orders where status in ${SALES} and created_at >= now() - interval '60 days' and created_at < now() - interval '30 days') as "gmvPrev30",
-        (select count(*)::int from orders where created_at >= date_trunc('day', now())) as "ordersToday",
+        (select count(*)::int from orders where ((created_at at time zone 'UTC') at time zone 'Africa/Lusaka')::date = (now() at time zone 'Africa/Lusaka')::date) as "ordersToday",
         (select count(*)::int from orders where status in ('pending','paid','processing')) as "openOrders",
         (select count(*)::int from orders where status = 'shipped') as "inTransit",
         (select count(*)::int from orders where status = 'delivered') as "delivered",
@@ -51,8 +50,8 @@ export const adminRouter = router({
         (select count(*)::int from notification_outbox where status in ('failed','dead')) as "messagesFailed"`);
     const series = await rows<{ day: string; revenue: number; orders: number }>(ctx.db, sql`
       select to_char(d, 'YYYY-MM-DD') as "day", coalesce(sum(o.total),0)::float8 as "revenue", count(o.id)::int as "orders"
-      from generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') d
-      left join orders o on date_trunc('day', o.created_at) = d and o.status in ${SALES}
+      from generate_series((now() at time zone 'Africa/Lusaka')::date - 13, (now() at time zone 'Africa/Lusaka')::date, interval '1 day') d
+      left join orders o on ((o.created_at at time zone 'UTC') at time zone 'Africa/Lusaka')::date = d::date and o.status in ${SALES}
       group by d order by d`);
     const byStatus = await rows<{ status: string; n: number }>(ctx.db, sql`select status, count(*)::int as n from orders group by status`);
     const recent = await rows<{ id: number; orderNumber: string; total: number; status: string; createdAt: Date; buyer: string | null; channel: string }>(ctx.db, sql`
