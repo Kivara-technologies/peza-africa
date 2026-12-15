@@ -21,6 +21,7 @@ import { employerRouter } from "./routers/employer.js";
 import { oppAdminRouter } from "./routers/oppAdmin.js";
 import { assistantRouter } from "./routers/assistant.js";
 import { tradeRouter } from "./routers/trade.js";
+import { crmRouter } from "./routers/crm.js";
 
 export const appRouter = router({
   auth: authRouter,
@@ -45,6 +46,7 @@ export const appRouter = router({
   oppAdmin: oppAdminRouter,
   assistant: assistantRouter,
   trade: tradeRouter,
+  crm: crmRouter,
 });
 
 export type AppRouter = typeof appRouter;
