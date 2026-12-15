@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { handleMessage, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
+import { handleMessage as handleRich, replyText, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
 import type { AiProvider } from "../lib/ai.js";
+
+const handleMessage = async (...a: Parameters<typeof handleRich>) => replyText(await handleRich(...a));
 
 const catalog: Record<string, ProductLite[]> = {
   groceries: [
@@ -16,6 +18,8 @@ function fakeStore(overrides: Partial<BotStore> = {}): BotStore & { placed: unkn
     placed,
     listCategories: async () => [{ slug: "groceries", name: "Groceries" }],
     listProducts: async (slug) => catalog[slug] ?? [],
+    openJobs: async () => [{ id: 7, slug: "driver-lusaka", title: "Delivery driver wanted in Lusaka", organisation: "Acme", town: "Lusaka", deadline: null }],
+    marketPrices: async () => [{ item: "Maize (50kg)", price: "K347.00" }],
     searchProducts: async (t) => all.filter((p) => p.name.toLowerCase().includes(t.toLowerCase())),
     getProducts: async (ids) => all.filter((p) => ids.includes(p.id)),
     recentOrders: async () => [{ orderNumber: "ORD-1", status: "processing", total: "550.00", createdAt: new Date() }],
@@ -151,5 +155,58 @@ describe("AI search fallback", () => {
 
   it("cleans AI output into at most 3 short terms", async () => {
     expect(await suggestSearchTerms(fakeAi("1. Phone charger!\n- K50 cable, usb cable\nearphones\nextra"), "chaja")).toEqual(["phone charger", "k50 cable", "usb cable"]);
+  });
+});
+
+describe("tappable replies", () => {
+  it("welcomes with banner and three buttons, and Menu opens a list", async () => {
+    const s = emptySession("+260977123456");
+    const hi = await handleRich(s, "Hi", fakeStore());
+    expect(hi).toMatchObject({ body: "Muli bwanji? Welcome to Peza." });
+    expect(typeof hi !== "string" && hi.buttons?.map((b) => b.id)).toEqual(["shop", "prices", "menu"]);
+    const menu = await handleRich(s, "menu", fakeStore());
+    expect(typeof menu !== "string" && menu.list?.rows.length).toBe(8);
+  });
+
+  it("shows prices, and does not search for OK", async () => {
+    const s = emptySession("+260977123456");
+    expect(await handleMessage(s, "prices", fakeStore())).toMatch(/Maize \(50kg\).*K347/);
+    expect(await handleMessage(s, "OK", fakeStore())).toMatch(/welcome/i);
+  });
+
+  it("keeps list titles within WhatsApp limits and puts extra categories behind More", async () => {
+    const cats = Array.from({ length: 15 }, (_, i) => ({ slug: `c${i}`, name: `A very long category name number ${i}` }));
+    const s = emptySession("+260977123456");
+    const reply = await handleRich(s, "shop", fakeStore({ listCategories: async () => cats }));
+    const rows = typeof reply !== "string" ? reply.list!.rows : [];
+    expect(rows).toHaveLength(10);
+    expect(rows.every((r) => r.title.length <= 24)).toBe(true);
+    expect(await handleMessage(s, "more", fakeStore())).toMatch(/15\./);
+  });
+});
+
+describe("photo cards, jobs, selling and AgriMarket", () => {
+  const items = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `Item ${i + 1}`, price: "10.00", stock: 5, image: i === 0 ? "https://x.test/a.webp" : "https://x.test/a.jpg" }));
+  const store = () => fakeStore({ listProducts: async () => items, getProducts: async (ids) => items.filter((p) => ids.includes(p.id)) });
+
+  it("sends up to 4 JPEG/PNG cards and a list within 10 rows", async () => {
+    const reply = await handleRich(emptySession("+260977123456"), "agri", store());
+    if (typeof reply === "string") throw new Error("expected a rich reply");
+    expect(reply.cards).toHaveLength(4);
+    expect(reply.cards![0].buttons![0].id).toBe("add:2");
+    expect(reply.list!.rows).toHaveLength(10);
+  });
+
+  it("adds a tapped card to the cart", async () => {
+    const s = emptySession("+260977123456");
+    expect(await handleMessage(s, "add:3", store())).toMatch(/Item 3.*added/s);
+    expect(s.context.cart).toMatchObject([{ productId: 3, qty: 1 }]);
+  });
+
+  it("lists jobs with links and opens one", async () => {
+    const s = emptySession("+260977123456");
+    expect(await handleMessage(s, "jobs", fakeStore())).toMatch(/opportunities\/o\/driver-lusaka/);
+    expect(await handleMessage(s, "job:7", fakeStore())).toMatch(/apply/i);
+    expect(await handleMessage(s, "sell", fakeStore())).toMatch(/shop\.peza\.africa\/vendor/);
   });
 });

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { FROM, LIVE } from "../lib/opportunities.js";
 import { visibleProduct } from "../lib/catalog.js";
 import { db, schema } from "../../db/index.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
@@ -34,7 +35,7 @@ export async function ensureWhatsAppProfile(phone: string): Promise<string> {
   return created.id;
 }
 
-const productCols = { id: schema.products.id, name: schema.products.name, price: schema.products.price, stock: schema.products.stock };
+const productCols = { id: schema.products.id, name: schema.products.name, price: schema.products.price, stock: schema.products.stock, image: sql<string>`coalesce(${schema.products.realPhoto}, ${schema.products.image})` };
 
 export const dbStore: BotStore = {
   async listCategories() {
@@ -42,6 +43,17 @@ export const dbStore: BotStore = {
       .from(schema.categories).where(eq(schema.categories.isActive, true)).orderBy(schema.categories.sortOrder, schema.categories.name);
     const top = rows.filter((r) => r.parentId === null);
     return (top.length ? top : rows).map(({ slug, name }) => ({ slug, name }));
+  },
+  marketPrices() {
+    // Rows without a source are samples: never show those to customers.
+    return db.select({ item: schema.marketPrices.item, price: schema.marketPrices.price }).from(schema.marketPrices)
+      .where(and(isNotNull(schema.marketPrices.source), inArray(schema.marketPrices.category, ["commodities", "inputs", "fuel"])))
+      .orderBy(schema.marketPrices.category, schema.marketPrices.item).limit(12);
+  },
+  async openJobs() {
+    const result = await db.execute(sql`select o.id, o.slug, o.title, o.organisation_name as organisation, o.town, to_char(o.deadline, 'DD Mon YYYY') as deadline
+      ${FROM} where ${LIVE} and o.department = 'jobs' and o.link_status is distinct from 'broken' order by o.published_at desc limit 9`);
+    return result as unknown as Awaited<ReturnType<BotStore["openJobs"]>>;
   },
   listProducts(categorySlug) {
     return db.select(productCols).from(schema.products).where(and(eq(schema.products.categorySlug, categorySlug), visibleProduct)).orderBy(desc(schema.products.featured), desc(schema.products.createdAt)).limit(30);

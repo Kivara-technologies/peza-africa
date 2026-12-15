@@ -8,13 +8,31 @@ export interface Session {
   state: "idle" | "menu" | "category" | "products" | "address" | "contact" | "confirm";
   context: { cart?: Cart; categories?: { slug: string; name: string }[]; listing?: number[]; address?: string; contactPhone?: string };
 }
-export interface ProductLite { id: number; name: string; price: string; stock: number }
+export interface ProductLite { id: number; name: string; price: string; stock: number; image?: string | null }
+export interface JobLite { id: number; slug: string; title: string; organisation: string; town: string | null; deadline: string | null }
 export interface OrderLite { orderNumber: string; status: string; total: string; createdAt: Date }
+
+/** A reply with tappable buttons or a list. `text` is what providers without them (or a failed send) get. */
+export interface RichReply {
+  text: string;
+  body: string;
+  image?: string;
+  buttons?: { id: string; title: string }[];
+  list?: { button: string; rows: { id: string; title: string; description?: string }[] };
+  /** Photo cards sent ahead of this reply. Best effort: `text` already covers what they show. */
+  cards?: RichReply[];
+}
+export type Reply = string | RichReply;
+export const replyText = (r: Reply): string => (typeof r === "string" ? r : r.text);
+
+export interface PriceLite { item: string; price: string }
 
 /** Everything the bot needs from the outside world. Real impl: server/bot/store.ts. Tests use a fake. */
 export interface BotStore {
   listCategories(): Promise<{ slug: string; name: string }[]>;
   listProducts(categorySlug: string): Promise<ProductLite[]>;
+  marketPrices(): Promise<PriceLite[]>;
+  openJobs(): Promise<JobLite[]>;
   searchProducts(term: string): Promise<ProductLite[]>;
   getProducts(ids: number[]): Promise<ProductLite[]>;
   recentOrders(phone: string): Promise<OrderLite[]>;
@@ -26,14 +44,43 @@ const LINE = "─────────────";
 const FOOTER = "\n\nReply *MENU* for the main menu.";
 const MAX_LIST = 8;
 
-export const MENU_TEXT = `*Peza* 🇿🇲 — shop on WhatsApp\n${LINE}\n1. 🛒 Shop\n2. 🧺 My cart\n3. 📦 Track my orders\n4. ❓ Help\n${LINE}\nReply with a number, or type what you want (e.g. *rice*).\n\n${COD_SHORT}: ${COD_EXPLAINER}\n${MOBILE_MONEY_NOTE}`;
+export const MENU_TEXT = `*Peza* 🇿🇲 — shop on WhatsApp\n${LINE}\n1. 🛒 Shop\n2. 🧺 My cart\n3. 📦 Track my orders\n4. ❓ Help\n${LINE}\nReply with a number, or type what you want (e.g. *rice*).\nAlso: *AGRI*, *JOBS*, *SELL*, *PRICES*.\n\n${COD_SHORT}: ${COD_EXPLAINER}\n${MOBILE_MONEY_NOTE}`;
 
 export const STATUS_LABEL: Record<string, string> = {
   pending: "⏳ Waiting for confirmation", processing: "✅ Confirmed, being prepared", paid: "✅ Confirmed",
   shipped: "🚚 On the way", delivered: "📦 Delivered", cancelled: "❌ Cancelled",
 };
 
-const GREETINGS = new Set(["hi", "hello", "hey", "start", "menu", "home", "mwabonwa", "bwanji", "hie"]);
+const GREETINGS = new Set(["hi", "hello", "hey", "start", "home", "mwabonwa", "bwanji", "muli bwanji", "mulishani", "hie"]);
+const ACKS = new Set(["ok", "okay", "thanks", "thank you", "thank u", "zikomo", "natotela"]);
+
+export const WELCOME_IMAGE = "https://shop.peza.africa/images/wa-welcome.jpg";
+export const WELCOME: RichReply = {
+  text: MENU_TEXT,
+  body: "Muli bwanji? Welcome to Peza.",
+  image: WELCOME_IMAGE,
+  buttons: [{ id: "shop", title: "🛍️ Shop" }, { id: "prices", title: "📈 Market prices" }, { id: "menu", title: "☰ Menu" }],
+};
+export const MENU_LIST: RichReply = {
+  text: MENU_TEXT,
+  body: `What would you like to do?\n\n${COD_SHORT}: ${COD_EXPLAINER}`,
+  list: {
+    button: "Open menu",
+    rows: [
+      { id: "shop", title: "🛍️ Shop", description: "Phones, groceries, books and more" },
+      { id: "agri", title: "🌽 AgriMarket", description: "Farm produce and livestock" },
+      { id: "jobs", title: "💼 Jobs", description: "Open jobs on Peza" },
+      { id: "sell", title: "🏪 Sell on Peza", description: "Open your own shop" },
+      { id: "prices", title: "📈 Market prices", description: "Latest prices for common goods" },
+      { id: "cart", title: "🧺 My cart", description: "Review and check out" },
+      { id: "track", title: "📦 Track my orders", description: "Where is my order?" },
+      { id: "help", title: "❓ Help", description: "Payment and commands" },
+    ],
+  },
+};
+
+/** Categories shown first in the tappable list (WhatsApp allows 10 rows). The rest sit behind "More". */
+const FEATURED = ["phones-tablets", "books", "beauty", "home", "baby-kids", "groceries", "agro", "electronics", "fashion"];
 
 export function emptySession(phone: string): Session {
   return { phone, state: "idle", context: {} };
@@ -53,13 +100,55 @@ function renderListing(title: string, products: ProductLite[]): string {
   return `${title}\n${LINE}\n${lines}\n${LINE}\nReply with a number to add it to your cart.\nReply *CART* to review or *CHECKOUT* to order.${FOOTER}`;
 }
 
-async function showCategories(s: Session, store: BotStore): Promise<string> {
-  const cats = await store.listCategories();
-  if (!cats.length) return `The shop is being stocked. Please check back soon.${FOOTER}`;
+const SITE = "https://shop.peza.africa";
+const MAX_CARDS = 4;
+/** WhatsApp image headers take JPEG or PNG only. */
+const photo = (url?: string | null) => (url && /^https:\/\/[^?]+\.(jpe?g|png)(\?.*)?$/i.test(url) ? url : undefined);
+
+function productReply(title: string, products: ProductLite[]): RichReply {
+  const cards = products.filter((p) => photo(p.image)).slice(0, MAX_CARDS).map((p): RichReply => {
+    const body = `*${p.name}*\n${k(p.price)}`;
+    return { text: body, body, image: photo(p.image), buttons: [{ id: `add:${p.id}`, title: "Add to cart" }] };
+  });
+  return {
+    cards,
+    text: renderListing(title, products),
+    body: `${title}\nTap an item to add it to your cart.`,
+    list: {
+      button: "See all items",
+      rows: [
+        ...products.map((p) => ({ id: `add:${p.id}`, title: clip(p.name, 24), description: clip(`${k(p.price)} · ${p.name}`, 72) })),
+        { id: "cart", title: "🧺 View cart" },
+        { id: "shop", title: "🛍️ More categories" },
+      ],
+    },
+  };
+}
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+async function showCategories(s: Session, store: BotStore): Promise<Reply> {
+  const all = await store.listCategories();
+  if (!all.length) return `The shop is being stocked. Please check back soon.${FOOTER}`;
+  const rank = (slug: string) => { const i = FEATURED.indexOf(slug); return i < 0 ? FEATURED.length : i; };
+  const cats = [...all].sort((a, b) => rank(a.slug) - rank(b.slug));
   s.state = "category";
-  s.context.categories = cats.slice(0, MAX_LIST * 2);
-  const lines = s.context.categories.map((c, i) => `${i + 1}. ${c.name}`).join("\n");
-  return `🛒 *Shop by category*\n${LINE}\n${lines}\n${LINE}\nReply with a number, or type what you are looking for (e.g. *rice*).${FOOTER}`;
+  s.context.categories = cats;
+  const lines = cats.map((c, i) => `${i + 1}. ${c.name}`).join("\n");
+  const rows = cats.map((c, i) => ({ id: String(i + 1), title: clip(c.name, 24) }));
+  return {
+    text: `🛒 *Shop by category*\n${LINE}\n${lines}\n${LINE}\nReply with a number, or type what you are looking for (e.g. *rice*).${FOOTER}`,
+    body: "Pick a category, or type what you are looking for (e.g. *rice*).",
+    list: { button: "Shop by category", rows: rows.length > 10 ? [...rows.slice(0, 9), { id: "more", title: "More categories" }] : rows },
+  };
+}
+
+async function showPrices(store: BotStore): Promise<Reply> {
+  const prices = await store.marketPrices();
+  if (!prices.length) return `No market prices yet. Please check back soon.${FOOTER}`;
+  const lines = prices.slice(0, 12).map((p) => `• ${p.item}: *${p.price}*`).join("\n");
+  const text = `📈 *Market prices*\n${LINE}\n${lines}${FOOTER}`;
+  return { text, body: `📈 *Market prices*\n${lines}`, buttons: [{ id: "shop", title: "🛍️ Shop" }, { id: "menu", title: "☰ Menu" }] };
 }
 
 export const SEARCH_TERMS_SYSTEM = `You turn a WhatsApp message from a shopper in Zambia into product search words for a shop catalogue.
@@ -80,7 +169,7 @@ export async function suggestSearchTerms(ai: AiProvider, message: string): Promi
     .slice(0, 3);
 }
 
-async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvider): Promise<string> {
+async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvider): Promise<Reply> {
   const inStock = async (t: string) => (await store.searchProducts(t)).filter((p) => p.stock > 0).slice(0, MAX_LIST);
   let found = await inStock(term);
   let title = `🔎 *Results for "${term}"*`;
@@ -94,7 +183,7 @@ async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvi
   if (!found.length) return `I could not find "${term}" 😔\n\nTry another word, or reply *1* to browse categories.${FOOTER}`;
   s.state = "products";
   s.context.listing = found.map((p) => p.id);
-  return renderListing(title, found);
+  return productReply(title, found);
 }
 
 async function showTrack(s: Session, store: BotStore): Promise<string> {
@@ -104,8 +193,36 @@ async function showTrack(s: Session, store: BotStore): Promise<string> {
   return `📦 *Your recent orders*\n${LINE}\n${lines}${FOOTER}`;
 }
 
-async function addToCart(s: Session, store: BotStore, index: number): Promise<string> {
-  const id = s.context.listing?.[index];
+async function showAgri(s: Session, store: BotStore): Promise<Reply> {
+  const items = (await store.listProducts("agro")).filter((p) => p.stock > 0).slice(0, MAX_LIST);
+  if (!items.length) return `No farm produce listed yet 😔${FOOTER}`;
+  s.state = "products";
+  s.context.listing = items.map((p) => p.id);
+  return productReply("🌽 *AgriMarket*", items);
+}
+
+async function showJobs(store: BotStore): Promise<Reply> {
+  const jobs = (await store.openJobs()).slice(0, 9);
+  if (!jobs.length) return `No open jobs right now. Please check back soon.${FOOTER}`;
+  const where = (j: JobLite) => [j.organisation, j.town].filter(Boolean).join(" · ");
+  const lines = jobs.map((j) => `• *${j.title}* — ${where(j)}\n  ${SITE}/opportunities/o/${j.slug}`).join("\n");
+  return {
+    text: `💼 *Open jobs*\n${LINE}\n${lines}${FOOTER}`,
+    body: `💼 *Open jobs*\nPick one to see how to apply. All jobs: ${SITE}/opportunities/jobs`,
+    list: { button: "See jobs", rows: jobs.map((j) => ({ id: `job:${j.id}`, title: clip(j.title, 24), description: clip(`${j.title} · ${where(j)}`, 72) })) },
+  };
+}
+
+async function showJob(store: BotStore, id: number): Promise<Reply> {
+  const job = (await store.openJobs()).find((j) => j.id === id);
+  if (!job) return `That job has closed. Reply *JOBS* to see what is open.`;
+  const details = [job.organisation, job.town, job.deadline ? `Closes ${job.deadline}` : null].filter(Boolean).join("\n");
+  return `💼 *${job.title}*\n${details}\n\nRead more and apply:\n${SITE}/opportunities/o/${job.slug}${FOOTER}`;
+}
+
+const SELL_TEXT = `🏪 *Sell on Peza*\n\nOpen your seller account, then list your products. We review each seller before the shop goes live.\n\n${SITE}/vendor`;
+
+async function addToCart(s: Session, store: BotStore, id: number | undefined): Promise<Reply> {
   if (!id) return `Please reply with a number from the list.${FOOTER}`;
   const [product] = await store.getProducts([id]);
   if (!product || product.stock <= 0) return `Sorry, that item is sold out. Pick another number.${FOOTER}`;
@@ -119,7 +236,12 @@ async function addToCart(s: Session, store: BotStore, index: number): Promise<st
   }
   s.context.cart = cart;
   const sub = cartTotal(cart);
-  return `✅ *${product.name}* added.\n\nCart: ${cart.reduce((n, i) => n + i.qty, 0)} item(s), ${k(sub)} before delivery.\n\nPick another number to add more, or reply *CHECKOUT* to order, *CART* to review.`;
+  const text = `✅ *${product.name}* added.\n\nCart: ${cart.reduce((n, i) => n + i.qty, 0)} item(s), ${k(sub)} before delivery.\n\nPick another number to add more, or reply *CHECKOUT* to order, *CART* to review.`;
+  return {
+    text,
+    body: `✅ *${product.name}* added.\nCart: ${cart.reduce((n, i) => n + i.qty, 0)} item(s), ${k(sub)} before delivery.`,
+    buttons: [{ id: "checkout", title: "Checkout" }, { id: "cart", title: "🧺 View cart" }, { id: "shop", title: "🛍️ Keep shopping" }],
+  };
 }
 
 /** Refresh prices from the database so the summary matches what the server will charge. */
@@ -141,7 +263,7 @@ async function repriced(cart: Cart, store: BotStore): Promise<{ cart: Cart; prob
  * No free-form payment promises: every payment sentence comes from shared/payments. AI (optional,
  * GEMINI_API_KEY) only turns an unmatched message into search words; without it the bot works the same.
  */
-export async function handleMessage(s: Session, rawText: string, store: BotStore, ai: AiProvider = getAi()): Promise<string> {
+export async function handleMessage(s: Session, rawText: string, store: BotStore, ai: AiProvider = getAi()): Promise<Reply> {
   const input = rawText.trim();
   const msg = input.toLowerCase();
   s.context ||= {};
@@ -149,7 +271,19 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
   if (!input) return `I can read text messages. Reply *MENU* to see what I can do.`;
 
   // ── global commands (work in every state) ──
-  if (GREETINGS.has(msg) || msg === "0" || msg === "back") { s.state = "menu"; return MENU_TEXT; }
+  if (GREETINGS.has(msg)) { s.state = "menu"; return WELCOME; }
+  if (msg === "menu" || msg === "0" || msg === "back") { s.state = "menu"; return MENU_LIST; }
+  if (msg === "shop") return showCategories(s, store);
+  if (msg === "prices" || msg === "market prices") { s.state = "menu"; return showPrices(store); }
+  if (msg === "agri" || msg === "agrimarket") return showAgri(s, store);
+  if (msg === "jobs") { s.state = "menu"; return showJobs(store); }
+  if (msg === "sell" || msg === "sell on peza") { s.state = "menu"; return SELL_TEXT; }
+  const tap = /^(add|job):(\d+)$/.exec(msg);
+  if (tap?.[1] === "job") return showJob(store, Number(tap[2]));
+  if (tap) { s.state = "products"; return addToCart(s, store, Number(tap[2])); }
+  // "OK" mid-checkout is an answer, not small talk.
+  if (ACKS.has(msg) && !["address", "contact", "confirm"].includes(s.state)) return `You're welcome 🙂${FOOTER}`;
+  if (msg === "more" && s.context.categories) { s.state = "category"; return `${s.context.categories.map((c, i) => `${i + 1}. ${c.name}`).join("\n")}\n\nReply with a number.`; }
   if (msg === "cart" || msg === "2" && s.state === "menu") { return renderCart(s.context.cart ?? []); }
   if (msg === "clear") { s.context.cart = []; return `🗑 Cart cleared.\n\nReply *1* to shop.${FOOTER}`; }
   if (msg === "track" || msg === "orders" || (msg === "3" && s.state === "menu")) return showTrack(s, store);
@@ -209,14 +343,14 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
         if (!items.length) return `No items in *${cat.name}* yet 😔\n\nPick another category.${FOOTER}`;
         s.state = "products";
         s.context.listing = items.map((p) => p.id);
-        return renderListing(`*${cat.name}*`, items);
+        return productReply(`*${cat.name}*`, items);
       }
       if (Number.isInteger(n)) return `Please reply with a number from the list.${FOOTER}`;
       return showSearch(s, store, input, ai);
     }
     case "products": {
       const n = Number(msg);
-      if (Number.isInteger(n) && n >= 1) return addToCart(s, store, n - 1);
+      if (Number.isInteger(n) && n >= 1) return addToCart(s, store, s.context.listing?.[n - 1]);
       return showSearch(s, store, input, ai);
     }
     default: {
