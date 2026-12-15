@@ -1,5 +1,6 @@
 import { COD_EXPLAINER, COD_SHORT, MOBILE_MONEY_NOTE, SHIPPING_FEE_K } from "../../shared/payments.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
+import { getAi, type AiProvider } from "../lib/ai.js";
 
 export type Cart = { productId: number; name: string; price: string; qty: number }[];
 export interface Session {
@@ -61,12 +62,39 @@ async function showCategories(s: Session, store: BotStore): Promise<string> {
   return `🛒 *Shop by category*\n${LINE}\n${lines}\n${LINE}\nReply with a number, or type what you are looking for (e.g. *rice*).${FOOTER}`;
 }
 
-async function showSearch(s: Session, store: BotStore, term: string): Promise<string> {
-  const found = (await store.searchProducts(term)).filter((p) => p.stock > 0).slice(0, MAX_LIST);
+export const SEARCH_TERMS_SYSTEM = `You turn a WhatsApp message from a shopper in Zambia into product search words for a shop catalogue.
+Reply with 1 to 3 short search terms, one per line, most likely first. Each term is 1 to 3 words, in English, naming a product (e.g. "mealie meal", "phone charger", "school shoes").
+Translate Bemba, Nyanja, Tonga or Lozi words into the English product name. Use common Zambian product names.
+If the message is not about buying a product, reply with exactly: NONE
+No numbers, prices, punctuation or explanations.`;
+
+/** AI's search terms for a message, cleaned. [] when AI is off, fails, or says it isn't a product. */
+export async function suggestSearchTerms(ai: AiProvider, message: string): Promise<string[]> {
+  if (!ai.isConfigured()) return [];
+  const out = await ai.generate(SEARCH_TERMS_SYSTEM, message.slice(0, 300), { maxTokens: 40 });
+  if (!out || /^\s*none\b/i.test(out)) return [];
+  const seen = new Set([message.trim().toLowerCase()]);
+  return out.split(/\r?\n|,/)
+    .map((t) => t.toLowerCase().replace(/^[\s*•\-\d.)]+/, "").replace(/[^a-z0-9 '-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40))
+    .filter((t) => t.length >= 2 && !seen.has(t) && (seen.add(t), true))
+    .slice(0, 3);
+}
+
+async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvider): Promise<string> {
+  const inStock = async (t: string) => (await store.searchProducts(t)).filter((p) => p.stock > 0).slice(0, MAX_LIST);
+  let found = await inStock(term);
+  let title = `🔎 *Results for "${term}"*`;
+  if (!found.length) {
+    // AI only picks search words; every product, price and sentence still comes from the catalogue and templates.
+    for (const t of await suggestSearchTerms(ai, term)) {
+      found = await inStock(t);
+      if (found.length) { title = `🔎 *I searched for "${t}"*`; break; }
+    }
+  }
   if (!found.length) return `I could not find "${term}" 😔\n\nTry another word, or reply *1* to browse categories.${FOOTER}`;
   s.state = "products";
   s.context.listing = found.map((p) => p.id);
-  return renderListing(`🔎 *Results for "${term}"*`, found);
+  return renderListing(title, found);
 }
 
 async function showTrack(s: Session, store: BotStore): Promise<string> {
@@ -110,9 +138,10 @@ async function repriced(cart: Cart, store: BotStore): Promise<{ cart: Cart; prob
 
 /**
  * One inbound text -> one reply. Mutates the session in place; the caller persists it.
- * No AI, no free-form payment promises: every payment sentence comes from shared/payments.
+ * No free-form payment promises: every payment sentence comes from shared/payments. AI (optional,
+ * GEMINI_API_KEY) only turns an unmatched message into search words; without it the bot works the same.
  */
-export async function handleMessage(s: Session, rawText: string, store: BotStore): Promise<string> {
+export async function handleMessage(s: Session, rawText: string, store: BotStore, ai: AiProvider = getAi()): Promise<string> {
   const input = rawText.trim();
   const msg = input.toLowerCase();
   s.context ||= {};
@@ -183,17 +212,17 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
         return renderListing(`*${cat.name}*`, items);
       }
       if (Number.isInteger(n)) return `Please reply with a number from the list.${FOOTER}`;
-      return showSearch(s, store, input);
+      return showSearch(s, store, input, ai);
     }
     case "products": {
       const n = Number(msg);
       if (Number.isInteger(n) && n >= 1) return addToCart(s, store, n - 1);
-      return showSearch(s, store, input);
+      return showSearch(s, store, input, ai);
     }
     default: {
       if (msg === "1") return showCategories(s, store);
       if (/^\d+$/.test(msg)) { s.state = "menu"; return `Please reply with a number from the menu.\n\n${MENU_TEXT}`; }
-      return showSearch(s, store, input);
+      return showSearch(s, store, input, ai);
     }
   }
 }

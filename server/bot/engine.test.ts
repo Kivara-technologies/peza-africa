@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { handleMessage, emptySession, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
+import { handleMessage, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
+import type { AiProvider } from "../lib/ai.js";
 
 const catalog: Record<string, ProductLite[]> = {
   groceries: [
@@ -110,5 +111,45 @@ describe("WhatsApp bot", () => {
 
   it("handles empty and non-text input without crashing", async () => {
     expect(await handleMessage(emptySession("+260977123456"), "", fakeStore())).toMatch(/text messages/);
+  });
+});
+
+describe("AI search fallback", () => {
+  const fakeAi = (reply: string | null, configured = true): AiProvider & { calls: string[] } => {
+    const calls: string[] = [];
+    return { name: "fake", calls, isConfigured: () => configured, generate: async (_sys, user) => { calls.push(user); return reply; } };
+  };
+
+  it("does not call AI when the plain search finds something", async () => {
+    const ai = fakeAi("rice");
+    const reply = await handleMessage(emptySession("+260977123456"), "rice", fakeStore(), ai);
+    expect(reply).toMatch(/Results for "rice"/);
+    expect(ai.calls).toHaveLength(0);
+  });
+
+  it("searches the AI's words when the shopper's words find nothing", async () => {
+    const s = emptySession("+260977123456");
+    const ai = fakeAi("Shuga\nsugar\nbrown sugar");
+    const reply = await handleMessage(s, "nifuna shuga ya tiyi", fakeStore(), ai);
+    expect(reply).toMatch(/I searched for "sugar"/);
+    expect(reply).toMatch(/Sugar 2kg/);
+    expect(s.state).toBe("products");
+    expect(await handleMessage(s, "1", fakeStore(), ai)).toMatch(/Sugar 2kg\* added/);
+  });
+
+  it("never lists sold-out items found through AI", async () => {
+    const reply = await handleMessage(emptySession("+260977123456"), "mafuta", fakeStore(), fakeAi("cooking oil"));
+    expect(reply).toMatch(/could not find "mafuta"/);
+  });
+
+  it("keeps the normal not-found reply when AI is off, fails, or says NONE", async () => {
+    for (const ai of [fakeAi("sugar", false), fakeAi(null), fakeAi("NONE")]) {
+      const reply = await handleMessage(emptySession("+260977123456"), "what time do you close", fakeStore(), ai);
+      expect(reply).toMatch(/could not find "what time do you close"/);
+    }
+  });
+
+  it("cleans AI output into at most 3 short terms", async () => {
+    expect(await suggestSearchTerms(fakeAi("1. Phone charger!\n- K50 cable, usb cable\nearphones\nextra"), "chaja")).toEqual(["phone charger", "k50 cable", "usb cable"]);
   });
 });
