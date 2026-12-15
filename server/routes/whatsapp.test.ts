@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 vi.mock("../bot/store.js", () => ({ dbStore: {}, loadSession: vi.fn(), saveSession: vi.fn(), ensureWhatsAppProfile: vi.fn() }));
 vi.mock("../../db/index.js", () => ({ db: {}, schema: {} }));
 
-const { whatsappRoutes, verifyMetaSignature, rateLimited } = await import("./whatsapp.js");
+const { whatsappRoutes, verifyMetaSignature, rateLimited, infobipAuthorized } = await import("./whatsapp.js");
 
 const SECRET = "test-app-secret";
 const sign = (body: string, secret = SECRET) => "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
@@ -69,5 +69,43 @@ describe("POST /whatsapp", () => {
     const res = await post(body, { "x-hub-signature-256": sign(body) });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
+  });
+});
+
+describe("Infobip inbound", () => {
+  const IB = "ib-secret-123";
+  const ib = (body: unknown, headers: Record<string, string> = {}, qs = "") =>
+    whatsappRoutes.request(`/infobip${qs}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
+  beforeEach(() => { process.env.INFOBIP_WEBHOOK_SECRET = IB; });
+
+  it("accepts the secret as a header, Basic auth password or query, and nothing else", () => {
+    const basic = (s: string) => "Basic " + Buffer.from(`peza:${s}`).toString("base64");
+    expect(infobipAuthorized(IB, IB, undefined, undefined)).toBe(true);
+    expect(infobipAuthorized(IB, undefined, basic(IB), undefined)).toBe(true);
+    expect(infobipAuthorized(IB, undefined, undefined, IB)).toBe(true);
+    expect(infobipAuthorized(IB, "wrong", basic("ib-secret-12"), "x")).toBe(false);
+    expect(infobipAuthorized(IB, undefined, undefined, undefined)).toBe(false);
+  });
+
+  it("is off (503) until INFOBIP_WEBHOOK_SECRET is set", async () => {
+    delete process.env.INFOBIP_WEBHOOK_SECRET;
+    expect((await ib({ results: [] }, { "x-webhook-secret": IB })).status).toBe(503);
+  });
+
+  it("rejects requests without the secret", async () => {
+    expect((await ib({ results: [] })).status).toBe(401);
+    expect((await ib({ results: [] }, { "x-webhook-secret": "nope" })).status).toBe(401);
+  });
+
+  it("rejects a malformed payload and acknowledges a valid one", async () => {
+    expect((await ib("not json", { "x-webhook-secret": IB })).status).toBe(400);
+    expect((await ib({ results: [{ from: "260971234567" }] }, { "x-webhook-secret": IB })).status).toBe(400);
+    const ok = await ib({ results: [] }, {}, `?secret=${IB}`);
+    expect(ok.status).toBe(200);
+  });
+
+  it("never returns 500 when processing a message fails", async () => {
+    const res = await ib({ results: [{ messageId: "ABC1", from: "260971234567", to: "260573322357", message: { type: "TEXT", text: "hi" } }] }, { "x-webhook-secret": IB });
+    expect(res.status).toBe(200);
   });
 });
