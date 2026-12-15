@@ -37,7 +37,7 @@ Questions for the advocate:
 | Fault report window | 30 days, plus longer where the law allows |
 | Refund method and time | Airtel Money or MTN MoMo within 7 days of receiving the item. Needs someone with access to pay out, since only cash on delivery is enabled. |
 | Partial refunds for used or damaged returns | Allowed, after telling the customer |
-| Support channel | WhatsApp +260 57 023 0160 (the existing shop number, used only as a link) |
+| Support channel | WhatsApp +260 57 332 2357 (the existing shop number, used only as a link) |
 | Reply time | "Aim to reply within one working day" |
 
 ## 3. Also in the PR

@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default function WhatsAppButton({ productName, productId, phone, size = "md", variant = "button" }: Props) {
-  const href = whatsappHref(phone || "260570230160", `Hi! I'm interested in "${productName}" on PEZA. Is it still available?`, productId);
+  const href = whatsappHref(phone || "260573322357", `Hi! I'm interested in "${productName}" on PEZA. Is it still available?`, productId);
   const onClick = () => trackWhatsAppClick(productId);
 
   const sizeClasses = {
@@ -28,7 +28,7 @@ export default function WhatsAppButton({ productName, productId, phone, size = "
         rel="noopener noreferrer"
         className="fixed bottom-24 right-4 z-50 w-14 h-14 bg-green-500 rounded-full flex items-center justify-center text-white shadow-lg hover:bg-green-600 transition-all hover:scale-110"
         title="Chat with PEZA on WhatsApp"
-        aria-label="Chat with PEZA on WhatsApp at +260 570 230 160"
+        aria-label="Chat with PEZA on WhatsApp at +260 57 332 2357"
       >
         <MessageCircle className="w-6 h-6" />
       </a>

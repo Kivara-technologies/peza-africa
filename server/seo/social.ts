@@ -26,7 +26,7 @@ export function hashtagCandidates(p: SocialProduct): string[] {
   return [...new Set(["#Zambia", "#Lusaka", "#ZambianBusiness", "#ShopLocal", "#ShopZambia", p.categoryName ? hashtag(`${p.categoryName}Zambia`) : null, hashtag(p.name.split(/\s+/).slice(0, 2).join(""))].filter(Boolean) as string[])];
 }
 
-export function productDrafts(p: SocialProduct, campaign: string, whatsappNumber = "260570230160"): SocialDraft[] {
+export function productDrafts(p: SocialProduct, campaign: string, whatsappNumber = "260573322357"): SocialDraft[] {
   const price = formatK(p.price);
   const stock = p.stock > 0 ? "In stock now." : "Ask us when it's back.";
   const tags = hashtagCandidates(p);
