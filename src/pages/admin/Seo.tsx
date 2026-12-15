@@ -82,11 +82,14 @@ function Overview({ d, goTo }: { d: OverviewData; goTo: (t: Tab) => void }) {
   const ch = (key: string) => d.channels.find((c) => c.channel === key);
   const social = d.sources.filter((s) => ["facebook", "instagram", "tiktok"].includes(s.source));
   const organic = ch("organic_search");
+  const r = d.readiness;
+  const sitemapUrls = (d.health?.summary as { sitemapUrls?: number } | undefined)?.sitemapUrls ?? null;
+  const unattributed = d.orders.orders - d.orders.attributed;
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="SEO health score" icon={Gauge} tone={d.health?.score == null ? "stone" : d.health.score >= 80 ? "emerald" : d.health.score >= 50 ? "amber" : "rose"} value={d.health?.score ?? "—"}
-          hint={d.health ? <span>{d.health.pages} pages · {d.health.at}</span> : <span>No audit yet</span>} onClick={() => goTo("technical")} />
+        <Stat label={r.complete ? "SEO readiness" : "SEO readiness (partial data)"} icon={Gauge} tone={r.score == null ? "stone" : r.score >= 80 ? "emerald" : r.score >= 50 ? "amber" : "rose"} value={r.score ?? "—"}
+          hint={<span>Technical {d.health?.score ?? "—"} · {d.health ? `${d.health.pages} of ${n(sitemapUrls)} pages · ${d.health.at} Lusaka` : "no audit yet"}</span>} onClick={() => goTo("technical")} />
         <Stat label="Google clicks" icon={MousePointerClick} tone="sky" value={gsc ? n(gsc.clicks) : "—"} hint={gsc ? <span>{n(gsc.impressions)} impressions · CTR {pct(gsc.ctr)}</span> : <span>Search Console not connected</span>} />
         <Stat label="Avg. Google position" icon={Search} value={gsc?.position ? gsc.position.toFixed(1) : "—"} hint={gsc ? <span>{n(gsc.pagesWithImpressions)} pages seen in Google</span> : <span>Search Console not connected</span>} />
         <Stat label="Organic revenue" icon={Wallet} tone="emerald" value={k(organic?.revenue ?? 0)} hint={<span>{organic?.orders ?? 0} orders from organic search</span>} onClick={() => goTo("attribution")} />
@@ -94,11 +97,31 @@ function Overview({ d, goTo }: { d: OverviewData; goTo: (t: Tab) => void }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Organic visits" icon={Globe} value={n(organic?.sessions ?? 0)} hint={<span>First-party tracking</span>} />
         <Stat label="Social referrals" icon={Sparkles} tone="violet" value={n(social.reduce((s, x) => s + x.sessions, 0))} hint={<span>{social.map((s) => `${s.source} ${s.sessions}`).join(" · ") || "Facebook · Instagram · TikTok: none yet"}</span>} />
-        <Stat label="WhatsApp referrals" icon={MessageCircle} tone="emerald" value={n(ch("whatsapp")?.sessions ?? 0)} hint={<span>{n(d.channels.reduce((s, c) => s + c.waClicks, 0))} WhatsApp clicks from the shop</span>} />
-        <Stat label="Pending approvals" icon={CheckCircle2} tone={d.approvalsPending ? "amber" : "stone"} value={d.approvalsPending} hint={<span>Drafts waiting for a person</span>} onClick={() => goTo("approvals")} />
+        <Stat label="Visits from WhatsApp" icon={MessageCircle} tone="emerald" value={n(ch("whatsapp")?.sessions ?? 0)} hint={<span>{n(d.channels.reduce((s, c) => s + c.waClicks, 0))} taps to WhatsApp from the shop</span>} />
+        <Stat label="Pending approvals" icon={CheckCircle2} tone={d.approvalsPending ? "amber" : "stone"} value={d.approvalsPending} hint={<span>{d.approvalsPending ? "Drafts waiting for a person" : "Nothing to review. Generate drafts in Content."}</span>} onClick={() => goTo(d.approvalsPending ? "approvals" : "content")} />
       </div>
+      <Card title="What's holding the score back" action={<span className="text-xs text-stone-500">{r.complete ? "Based on full data" : "Partial data: connect the missing sources for a true score"}</span>}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {r.parts.map((p) => (
+            <div key={p.key} className="rounded-lg bg-stone-50 p-3">
+              <div className="flex items-baseline justify-between"><p className="text-xs font-medium text-stone-600">{p.label} <span className="text-stone-400">· {Math.round(p.weight * 100)}%</span></p><p className="text-lg font-semibold">{p.score ?? "—"}</p></div>
+              <p className="mt-0.5 text-[11px] text-stone-500">{p.note}</p>
+            </div>
+          ))}
+        </div>
+        {r.gaps.length > 0 && (
+          <ol className="mt-4 space-y-1.5 text-sm">
+            {r.gaps.map((g, i) => (
+              <li key={g} className="flex items-center justify-between gap-3">
+                <span className="text-stone-700"><span className="mr-2 text-stone-400">{i + 1}.</span>{g}</span>
+                {gapTab(g) && <button className="shrink-0 text-xs font-medium text-amber-700" onClick={() => goTo(gapTab(g)!)}>Open</button>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
       <div className="grid gap-5 xl:grid-cols-3">
-        <Card className="xl:col-span-2" title="Which channels bring orders" action={<span className="text-xs text-stone-500">{d.orders.attributed} of {d.orders.orders} orders attributed</span>}>
+        <Card className="xl:col-span-2" title="Which channels bring orders" action={<span className="text-xs text-stone-500" title="Orders placed outside web checkout (WhatsApp without a ref code, admin or vendor entry) can't be tied to a visit.">{d.orders.attributed} of {d.orders.orders} orders attributed{unattributed > 0 ? ` · ${unattributed} placed outside web checkout or before tracking` : ""}</span>}>
           {d.channels.length === 0 ? <Empty title="No tracked visits yet" text="Visits are recorded from the moment this release is live." /> : (
             <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-stone-500"><th className="pb-2">Channel</th><th className="pb-2 text-right">Visits</th><th className="pb-2 text-right">WhatsApp clicks</th><th className="pb-2 text-right">Orders</th><th className="pb-2 text-right">Revenue</th><th className="pb-2 text-right">Repeat</th></tr></thead>
               <tbody className="divide-y divide-stone-100">{d.channels.map((c) => (
@@ -111,6 +134,7 @@ function Overview({ d, goTo }: { d: OverviewData; goTo: (t: Tab) => void }) {
             <Bar label="Optimised (approved)" value={d.products?.optimised ?? 0} total={d.products?.eligible ?? 0} />
             <Bar label="Drafts waiting" value={d.products?.pending ?? 0} total={d.products?.eligible ?? 0} tone="amber" />
             <Bar label="No real photo" value={d.products?.noPhoto ?? 0} total={d.products?.eligible ?? 0} tone="rose" />
+            {(d.products?.noPhoto ?? 0) > 0 && <p className="rounded-md bg-rose-50 px-2 py-1.5 text-xs text-rose-700">Photos are the biggest gap. Ask sellers to upload real photos in Products; Google Images, link previews and Merchant Center need them.</p>}
             <Bar label="Thin description (<80 chars)" value={d.products?.thin ?? 0} total={d.products?.eligible ?? 0} tone="rose" />
             <p className="text-xs text-stone-500">{d.products?.eligible ?? 0} live, in-stock, non-demo products are eligible.</p>
           </div>
@@ -118,7 +142,7 @@ function Overview({ d, goTo }: { d: OverviewData; goTo: (t: Tab) => void }) {
       </div>
       <div className="grid gap-5 xl:grid-cols-3">
         <Card className="xl:col-span-2" title="Keyword performance" action={<span className="text-xs text-stone-500">{d.keywords.verified} verified · {d.keywords.hypothesis} ideas · {d.keywords.withVolume} with volume</span>}>
-          {!gsc ? <NotConnected title="Search Console not connected" text="Keyword clicks, impressions and positions come from Search Console. Until then the keyword list holds unverified ideas only." />
+          {!gsc ? <div className="space-y-2"><NotConnected title="Search Console not connected" text="Keyword clicks, impressions and positions come from Search Console. Until then the keyword list holds unverified ideas only." /><button className="text-xs font-medium text-amber-700" onClick={() => goTo("integrations")}>See setup steps</button></div>
             : d.keywords.top.length === 0 ? <Empty title="No search data yet" text="The daily job pulls Search Console data (it lags ~3 days)." /> : (
             <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-stone-500"><th className="pb-2">Query</th><th className="pb-2 text-right">Clicks</th><th className="pb-2 text-right">Impr.</th><th className="pb-2 text-right">Pos.</th></tr></thead>
               <tbody className="divide-y divide-stone-100">{d.keywords.top.map((t) => <tr key={t.keyword}><td className="py-1.5">{t.keyword}</td><td className="py-1.5 text-right">{n(t.clicks)}</td><td className="py-1.5 text-right">{n(t.impressions)}</td><td className="py-1.5 text-right">{t.position?.toFixed(1) ?? "—"}</td></tr>)}</tbody></table>
@@ -129,16 +153,29 @@ function Overview({ d, goTo }: { d: OverviewData; goTo: (t: Tab) => void }) {
             <Row label="Sitemap URLs" value={n((d.health?.summary as { sitemapUrls?: number } | undefined)?.sitemapUrls ?? null)} />
             <Row label="Pages with Google impressions" value={gsc ? n(gsc.pagesWithImpressions) : "Not connected"} />
             <Row label="Indexed pages (exact)" value={<Label>Needs Search Console</Label>} />
-            {d.cwv.length === 0 ? <p className="pt-2 text-xs text-stone-500">Core Web Vitals: no PageSpeed run yet (needs PAGESPEED_API_KEY).</p>
+            {d.cwv.length === 0 ? <p className="pt-2 text-xs text-stone-500">Core Web Vitals: no PageSpeed run yet. Add PAGESPEED_API_KEY in Vercel, then run it in Automation.</p>
               : d.cwv.map((c) => <Row key={c.url + c.strategy} label={`${c.url.replace(/^https?:\/\/[^/]+/, "") || "/"} (${c.strategy})`} value={`${c.performance ?? "—"} · LCP ${c.lcpMs ? (c.lcpMs / 1000).toFixed(1) + "s" : "—"}`} />)}
           </div>
         </Card>
       </div>
       <Card title="Competitor intelligence" action={<button className="text-xs font-medium text-amber-700" onClick={() => goTo("competitors")}>Manage</button>}>
-        <p className="text-sm text-stone-600">{d.competitors.competitors ? `${d.competitors.competitors} competitors tracked · ${d.competitors.observations} checks in this period.` : "No competitors added yet. Add real competitors to start daily homepage checks."}</p>
+        {d.competitors.competitors ? <p className="text-sm text-stone-600">{d.competitors.competitors} competitors tracked · {d.competitors.observations} checks in this period.</p> : (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-stone-600">No competitors yet. Add 3 to 5 shops Zambians compare you with to start daily homepage checks.</p>
+            <Button size="sm" onClick={() => goTo("competitors")}>Add competitors</Button>
+          </div>
+        )}
       </Card>
     </div>
   );
+}
+
+/** Which tab fixes a readiness gap. */
+function gapTab(gap: string): Tab | null {
+  if (/Search Console|PAGESPEED/.test(gap)) return "integrations";
+  if (/description|drafts/.test(gap)) return "content";
+  if (/Audit covers/.test(gap)) return "technical";
+  return null; // photos are fixed in Products, not here
 }
 
 function Bar({ label, value, total, tone = "emerald" }: { label: string; value: number; total: number; tone?: "emerald" | "amber" | "rose" }) {
@@ -395,7 +432,8 @@ function Automation({ jobs, onRan }: { jobs: OverviewData["jobs"]; onRan: () => 
             ["monthly", "1st of the month 07:30", "Core Web Vitals (PageSpeed) and monthly report"]] as const).map(([s, when, what]) => (
             <div key={s} className="rounded-lg border border-stone-200 p-3">
               <p className="text-sm font-medium capitalize">{s} <span className="font-normal text-stone-500">· {when}</span></p><p className="mt-1 text-xs text-stone-500">{what}</p>
-              <div className="mt-3"><Button size="sm" icon={Play} loading={run.isPending && run.variables?.schedule === s} onClick={() => run.mutate({ schedule: s })}>Run now</Button></div>
+              <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" icon={Play} loading={run.isPending && run.variables?.schedule === s} onClick={() => run.mutate({ schedule: s })}>Run now</Button>
+                {s === "weekly" && <Button size="sm" tone="ghost" loading={run.isPending && run.variables?.job === "product_seo_proposals"} onClick={() => run.mutate({ job: "product_seo_proposals" })}>Product SEO drafts only</Button>}</div>
             </div>
           ))}
         </div>

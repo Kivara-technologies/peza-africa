@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Factory, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -53,11 +53,30 @@ const NAV: { group: string; items: NavItem[] }[] = [
   ] },
 ];
 
+/** Admin pages get their own tab title and are kept out of search results. */
+function useAdminHead(pathname: string) {
+  useEffect(() => {
+    const items = NAV.flatMap((g) => g.items);
+    const match = items.filter((i) => pathname === i.to || pathname.startsWith(`${i.to}/`)).sort((a, b) => b.to.length - a.to.length)[0];
+    const prevTitle = document.title;
+    document.title = `${match?.label ?? "Admin"} · PEZA Admin`;
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const prevRobots = meta?.content ?? null;
+    if (!meta) { meta = document.createElement("meta"); meta.name = "robots"; document.head.appendChild(meta); }
+    meta.content = "noindex, nofollow";
+    return () => {
+      document.title = prevTitle;
+      if (prevRobots === null) meta?.remove(); else if (meta) meta.content = prevRobots;
+    };
+  }, [pathname]);
+}
+
 export default function AdminApp() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isLoading, isAuthenticated, logout } = useAuth({ redirectOnUnauthenticated: true, redirectPath: `/login?redirect=${encodeURIComponent(location.pathname)}` });
   const [menuOpen, setMenuOpen] = useState(false);
+  useAdminHead(location.pathname);
   const isAdmin = user?.role === "admin";
   const { data: shopBadges } = trpc.admin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
   const { data: oppBadges } = trpc.oppAdmin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });

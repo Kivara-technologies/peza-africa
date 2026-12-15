@@ -13,6 +13,7 @@ import { checkGa4, ga4Property } from "../seo/analytics.js";
 import { checkMeta, metaConfig, metaMissing } from "../seo/meta.js";
 import { checkTikTok, tiktokMissing } from "../seo/tiktok.js";
 import { analytics, indexStatus, social } from "../seo/connectorQueries.js";
+import { seoReadiness } from "../../shared/seoScore.js";
 
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin account required" });
@@ -141,8 +142,16 @@ export const seoRouter = router({
         (extract(epoch from finished_at - started_at) * 1000)::int as ms, error, summary from seo_job_runs order by id desc limit 20`);
     const cwv = await rows<{ url: string; strategy: string; performance: number | null; lcpMs: number | null; cls: number | null; at: string }>(ctx.db, sql`
       select distinct on (url, strategy) url, strategy, performance, lcp_ms as "lcpMs", cls::float8, to_char(created_at at time zone 'Africa/Lusaka', 'YYYY-MM-DD') as at from seo_cwv_runs order by url, strategy, id desc`);
+    const integrations = integrationStatus(process.env, lastOk);
+    const isOn = (key: string) => { const s = integrations.find((x) => x.key === key)?.status; return s === "connected" || s === "configured"; };
+    const readiness = seoReadiness({
+      technical: audit?.score ?? null, pagesChecked: audit?.pages ?? 0,
+      sitemapUrls: Number((audit?.summary as { sitemapUrls?: number } | undefined)?.sitemapUrls ?? 0),
+      products: products ?? { eligible: 0, noPhoto: 0, thin: 0, optimised: 0 },
+      measurement: { searchConsole: isOn("search_console"), pagespeed: isOn("pagespeed"), ga4: isOn("ga4_events") },
+    });
     return {
-      installed: true as const, days: d, integrations: integrationStatus(process.env, lastOk),
+      installed: true as const, days: d, integrations, readiness,
       health: audit ? { score: audit.score, pages: audit.pages, at: audit.at, summary: audit.summary, issues: issuesByCode, trend: scoreTrend } : null,
       searchConsole: gscOn ? { ...gsc, ctr: gsc.impressions ? gsc.clicks / gsc.impressions : null, series: gscSeries, pagesWithImpressions: pagesWithImpr?.n ?? 0 } : null,
       channels, sources, orders: orderTotals, products, keywords: { ...kw, top: topKeywords }, approvalsPending: approvals?.pending ?? 0,

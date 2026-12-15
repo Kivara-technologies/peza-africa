@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkDuplicates, checkPage, checkRobots, extractFacts, healthScore, parseSitemap, runTechnicalAudit } from "./audit.js";
+import { checkDuplicates, checkPage, checkRobots, extractFacts, healthScore, parseSitemap, runTechnicalAudit, sampleEvenly } from "./audit.js";
 
 const shell = (head: string, body = '<div id="root"></div>') => `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
 
@@ -59,5 +59,17 @@ describe("runTechnicalAudit", () => {
     const r = await runTechnicalAudit({ base: "https://shop.peza.africa", fetchImpl });
     expect(r.pagesChecked).toBe(1);
     expect(r.issues.map((i) => i.code)).toEqual(expect.arrayContaining(["broken_internal_link", "sitemap_no_lastmod"]));
+  });
+});
+
+describe("sampleEvenly", () => {
+  it("keeps short lists whole", () => expect(sampleEvenly([1, 2, 3], 5)).toEqual([1, 2, 3]));
+  it("spreads a capped sample across the whole list", () => {
+    const urls = Array.from({ length: 775 }, (_, i) => i);
+    const s = sampleEvenly(urls, 80);
+    expect(s).toHaveLength(80);
+    expect(s[0]).toBe(0);
+    expect(s[79]).toBeGreaterThan(750);
+    expect(new Set(s).size).toBe(80);
   });
 });

@@ -9,6 +9,7 @@ import LaybyCalculator from "@/components/LaybyCalculator";
 import WhatsAppButton from "@/components/WhatsAppButton";
 
 import { formatK } from "@/lib/money";
+import { withUtm } from "../../shared/attribution";
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -74,9 +75,12 @@ export default function ProductDetail() {
           <button onClick={() => setLiked(!liked)} className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors ${liked ? "bg-red-500 text-white" : "bg-white/90 text-gray-600"}`}>
             <Heart className={`w-5 h-5 ${liked ? "fill-white" : ""}`} />
           </button>
-          <button className="w-10 h-10 bg-white/90 rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors text-gray-600">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(`${product.name} on PEZA, ${fmtK(product.price)}\n${withUtm(`${window.location.origin}/product/${product.id}`, { source: "whatsapp", medium: "share", campaign: "product_share", content: `product_${product.id}` })}`)}`}
+            target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp"
+            className="w-10 h-10 bg-white/90 rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors text-gray-600">
             <Share2 className="w-5 h-5" />
-          </button>
+          </a>
         </div>
 
         {showReal && product.realPhoto && (
