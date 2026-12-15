@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, schema } from "../../db/index.js";
 import { getProvider, createInfobipProvider } from "../lib/whatsapp.js";
 import { normalizeZambianPhone, maskPhone } from "../lib/phone.js";
-import { handleMessage } from "../bot/engine.js";
+import { handleMessage, replyText } from "../bot/engine.js";
 import { dbStore, loadSession, saveSession, ensureWhatsAppProfile } from "../bot/store.js";
 
 /** Verify Meta's X-Hub-Signature-256 over the RAW request body. */
@@ -97,7 +97,7 @@ const infobipSchema = z.object({
   results: z.array(z.object({
     messageId: z.string().min(1),
     from: z.string().min(5),
-    message: z.object({ type: z.string().optional(), text: z.string().optional() }).passthrough().optional(),
+    message: z.object({ type: z.string().optional(), text: z.string().optional(), id: z.string().optional() }).passthrough().optional(),
   }).passthrough()).default([]),
 }).passthrough();
 
@@ -112,8 +112,11 @@ whatsappRoutes.post("/infobip", async (c) => {
 
   const provider = createInfobipProvider();
   for (const r of parsed.data.results) {
-    const text = r.message?.text;
-    const isText = !r.message?.type || r.message.type.toUpperCase() === "TEXT";
+    const type = r.message?.type?.toUpperCase();
+    // A tapped button or list row carries the command in its id.
+    const tapped = type === "INTERACTIVE_BUTTON_REPLY" || type === "INTERACTIVE_LIST_REPLY";
+    const text = tapped ? r.message?.id : r.message?.text;
+    const isText = !type || type === "TEXT" || tapped;
     try {
       await processInbound({ id: r.messageId, from: r.from, type: isText && text != null ? "text" : (r.message?.type ?? "unknown").toLowerCase(), text: isText && text != null ? { body: text } : undefined }, provider);
     } catch (e) {
@@ -142,9 +145,17 @@ async function processInbound(message: z.infer<typeof messageSchema>, provider: 
   const profileId = await ensureWhatsAppProfile(phone);
   await saveSession(session, profileId);
 
-  const sent = await provider.sendText(phone, reply);
+  if (typeof reply !== "string" && provider.sendRich) {
+    for (const card of reply.cards ?? []) {
+      const result = await provider.sendRich(phone, card);
+      if (!result.ok) console.warn(`[whatsapp] photo card to ${maskPhone(phone)} failed: ${result.error}`);
+    }
+  }
+  let sent = typeof reply !== "string" && provider.sendRich ? await provider.sendRich(phone, reply) : undefined;
+  if (sent && !sent.ok) console.warn(`[whatsapp] interactive reply to ${maskPhone(phone)} failed, sending text: ${sent.error}`);
+  if (!sent?.ok) sent = await provider.sendText(phone, replyText(reply));
   if (sent.ok) {
-    await db.insert(schema.waMessages).values({ wamid: sent.messageId ?? `out:${randomUUID()}`, phone, direction: "out", msgType: "text", body: reply }).onConflictDoNothing();
+    await db.insert(schema.waMessages).values({ wamid: sent.messageId ?? `out:${randomUUID()}`, phone, direction: "out", msgType: "text", body: replyText(reply) }).onConflictDoNothing();
   } else {
     console.warn(`[whatsapp] reply to ${maskPhone(phone)} failed: ${sent.error}`);
   }

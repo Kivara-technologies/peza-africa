@@ -1,4 +1,5 @@
 import { toWhatsAppId } from "./phone.js";
+import type { RichReply } from "../bot/engine.js";
 
 /** Result of one send attempt. `permanent` failures must never be retried. */
 export type SendResult =
@@ -10,6 +11,8 @@ export interface WhatsAppProvider {
   isConfigured(): boolean;
   /** Free-form text. Only delivered inside the buyer's 24-hour service window. */
   sendText(toE164: string, text: string): Promise<SendResult>;
+  /** Buttons or a list, inside the 24-hour window. Absent when the provider only sends text. */
+  sendRich?(toE164: string, reply: RichReply): Promise<SendResult>;
   /** Pre-approved template. Required for business-initiated messages. */
   sendTemplate(toE164: string, templateName: string, params: string[], lang?: string): Promise<SendResult>;
 }
@@ -106,7 +109,8 @@ export function createMetaProvider(env: NodeJS.ProcessEnv = process.env): WhatsA
 export function createInfobipProvider(env: NodeJS.ProcessEnv = process.env): WhatsAppProvider {
   const key = env.INFOBIP_API_KEY;
   const base = env.INFOBIP_BASE_URL;
-  const from = env.INFOBIP_WHATSAPP_NUMBER;
+  // Infobip rejects a sender written with "+" (REJECTED_SOURCE).
+  const from = env.INFOBIP_WHATSAPP_NUMBER?.replace(/\D/g, "");
 
   async function send(path: string, body: unknown): Promise<SendResult> {
     if (!key || !base || !from) return { ok: false, permanent: false, notConfigured: true, error: "infobip_not_configured" };
@@ -128,6 +132,15 @@ export function createInfobipProvider(env: NodeJS.ProcessEnv = process.env): Wha
     name: "infobip",
     isConfigured: () => Boolean(key && base && from),
     sendText: (to, text) => send("/whatsapp/1/message/text", { from, to: toWhatsAppId(to), content: { text: text.slice(0, 4000) } }),
+    sendRich: (to, r) => {
+      const base = { from, to: toWhatsAppId(to) };
+      const body = { text: r.body.slice(0, 1024) };
+      if (r.list) return send("/whatsapp/1/message/interactive/list", { ...base, content: { body, action: { title: r.list.button, sections: [{ rows: r.list.rows.slice(0, 10) }] } } });
+      return send("/whatsapp/1/message/interactive/buttons", { ...base, content: {
+        ...(r.image ? { header: { type: "IMAGE", mediaUrl: r.image } } : {}),
+        body, action: { buttons: (r.buttons ?? []).slice(0, 3).map((b) => ({ type: "REPLY", ...b })) },
+      } });
+    },
     sendTemplate: (to, name, params, lang = "en") =>
       send("/whatsapp/1/message/template", {
         messages: [{ from, to: toWhatsAppId(to), content: { templateName: name, templateData: { body: { placeholders: params.map(sanitizeTemplateParam) } }, language: lang } }],
