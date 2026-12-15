@@ -432,7 +432,8 @@ function Automation({ jobs, onRan }: { jobs: OverviewData["jobs"]; onRan: () => 
             ["monthly", "1st of the month 07:30", "Core Web Vitals (PageSpeed) and monthly report"]] as const).map(([s, when, what]) => (
             <div key={s} className="rounded-lg border border-stone-200 p-3">
               <p className="text-sm font-medium capitalize">{s} <span className="font-normal text-stone-500">· {when}</span></p><p className="mt-1 text-xs text-stone-500">{what}</p>
-              <div className="mt-3"><Button size="sm" icon={Play} loading={run.isPending && run.variables?.schedule === s} onClick={() => run.mutate({ schedule: s })}>Run now</Button></div>
+              <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" icon={Play} loading={run.isPending && run.variables?.schedule === s} onClick={() => run.mutate({ schedule: s })}>Run now</Button>
+                {s === "weekly" && <Button size="sm" tone="ghost" loading={run.isPending && run.variables?.job === "product_seo_proposals"} onClick={() => run.mutate({ job: "product_seo_proposals" })}>Product SEO drafts only</Button>}</div>
             </div>
           ))}
         </div>
