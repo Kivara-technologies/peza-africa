@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default function WhatsAppButton({ productName, productId, phone, size = "md", variant = "button" }: Props) {
-  const href = whatsappHref(phone || "260570230160", `Hi! I'm interested in "${productName}" on PEZA. Is it still available?`, productId);
+  const href = whatsappHref(phone || "260573322357", `Hi! I'm interested in "${productName}" on PEZA. Is it still available?`, productId);
   const onClick = () => trackWhatsAppClick(productId);
 
   const sizeClasses = {

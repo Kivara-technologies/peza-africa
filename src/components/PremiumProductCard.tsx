@@ -47,7 +47,7 @@ export default function PremiumProductCard({ product, variant = "grid" }: Props)
   const handleWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation();
     trackWhatsAppClick(product.id);
-    window.open(whatsappHref(product.whatsappNumber || "260570230160", `Hi! I'm interested in "${product.name}" on PEZA. Is it still available?`, product.id), "_blank");
+    window.open(whatsappHref(product.whatsappNumber || "260573322357", `Hi! I'm interested in "${product.name}" on PEZA. Is it still available?`, product.id), "_blank");
   };
 
   return (
