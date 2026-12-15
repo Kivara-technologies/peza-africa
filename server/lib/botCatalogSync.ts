@@ -19,7 +19,7 @@ import { slugify } from "../../shared/stories.js";
  */
 
 export const SOURCE_PREFIX = "wa-bot:";
-export const PLACEHOLDER_IMAGE = `${SITE}/images/product-photo-coming-soon.svg`;
+export const PLACEHOLDER_IMAGE = `${SITE}/images/product-photo-coming-soon.png`;
 
 /**
  * Bot category → shop category slug. `null` = listed with no category (it shows
