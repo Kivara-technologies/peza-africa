@@ -6,6 +6,13 @@ import { schema } from "../../db/index.js";
 import { enqueue, dispatchNow } from "../lib/outbox.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
 import { VENDOR_ACTIONS, isMultiSellerOrder, canApply, targetStatus, refusalReason, rollupOrderStatus, vendorShareStatus, buyerStatusNotice } from "../lib/fulfilment.js";
+import { rows } from "../lib/sql.js";
+import { INSIGHT_PERIODS, PEZA_COMMISSION_BPS, commissionSplit, fillDaily, lusakaDays, periodStart } from "../../shared/sellerInsights.js";
+
+/** A Postgres `timestamp` literal (UTC, no zone) for comparing with orders.created_at. */
+const pgUtc = (d: Date) => d.toISOString().replace("T", " ").slice(0, 19);
+const LOW_STOCK_AT = 3;
+const EXPORT_LIMIT = 2000;
 
 const productInput = z.object({ name: z.string().min(1, "Product name is required"), description: z.string().optional(), price: z.number().positive("Price must be greater than 0"), comparePrice: z.number().positive().optional(), image: z.string().url("Image must be a valid URL"), categorySlug: z.string().min(1, "Category is required"), whatsappNumber: z.string().optional(), laybyMonths: z.number().int().positive().optional(), stock: z.number().int().min(0).default(10) });
 const SALES_STATUSES = ["paid", "processing", "shipped", "delivered"] as const;
@@ -86,6 +93,78 @@ export const vendorRouter = router({
     const rows = await ctx.db.select({ productId: sql<number>`min(${schema.orderItems.productId})`, productName: sql<string>`min(${schema.orderItems.productName})`, unitsSold: sql<string>`coalesce(sum(${schema.orderItems.quantity}),0)`, revenue: sql<string>`coalesce(sum(${schema.orderItems.total}),0)` }).from(schema.orderItems).innerJoin(schema.products, eq(schema.products.id, schema.orderItems.productId)).innerJoin(schema.orders, eq(schema.orders.id, schema.orderItems.orderId)).where(and(eq(schema.products.vendorId, ctx.user.id), inArray(schema.orders.status, SALES_STATUSES))).groupBy(sql`lower(trim(${schema.orderItems.productName}))`).orderBy(desc(sql`sum(${schema.orderItems.total})`)).limit(5);
     return rows.map((p) => ({ ...p, productId: Number(p.productId), unitsSold: Number(p.unitsSold), revenue: Number(p.revenue) }));
   }),
+  /**
+   * Seller insights for the last 7 or 30 Lusaka days: sales per day, top products, cancellations,
+   * delivered earnings after PEZA's fee, and low stock. Only this seller's own order items.
+   * "Sales" = items not cancelled, in orders that are paid, processing, shipped or delivered.
+   */
+  insights: protectedProcedure.input(z.object({ days: z.union([z.literal(INSIGHT_PERIODS[0]), z.literal(INSIGHT_PERIODS[1])]).default(30) }).optional()).query(async ({ ctx, input }) => {
+    const days = input?.days ?? 30;
+    const now = new Date();
+    const since = pgUtc(periodStart(days, now));
+    const me = ctx.user.id;
+    const statuses = sql.join(SALES_STATUSES.map((s) => sql`${s}`), sql`, `);
+    const mine = sql`p.vendor_id = ${me} and o.created_at >= ${since}::timestamp`;
+
+    const daily = await rows<{ day: string; cents: string; units: string }>(ctx.db, sql`
+      select ((o.created_at + interval '2 hours')::date)::text as day,
+             round(sum(oi.total) * 100)::bigint::text as cents, sum(oi.quantity)::text as units
+      from order_items oi join orders o on o.id = oi.order_id join products p on p.id = oi.product_id
+      where ${mine} and o.status in (${statuses}) and oi.fulfillment_status <> 'cancelled'
+      group by 1`);
+
+    const top = await rows<{ name: string; units: string; cents: string }>(ctx.db, sql`
+      select min(oi.product_name) as name, sum(oi.quantity)::text as units, round(sum(oi.total) * 100)::bigint::text as cents
+      from order_items oi join orders o on o.id = oi.order_id join products p on p.id = oi.product_id
+      where ${mine} and o.status in (${statuses}) and oi.fulfillment_status <> 'cancelled'
+      group by lower(trim(oi.product_name))`);
+
+    const [totals] = await rows<{ orders: string; delivered_cents: string; cancelled_items: string; cancelled_cents: string }>(ctx.db, sql`
+      select count(distinct oi.order_id) filter (where o.status in (${statuses}) and oi.fulfillment_status <> 'cancelled')::text as orders,
+             coalesce(round(sum(oi.total) filter (where oi.fulfillment_status = 'delivered' and o.status <> 'cancelled') * 100), 0)::bigint::text as delivered_cents,
+             coalesce(sum(oi.quantity) filter (where oi.fulfillment_status = 'cancelled' or o.status = 'cancelled'), 0)::text as cancelled_items,
+             coalesce(round(sum(oi.total) filter (where oi.fulfillment_status = 'cancelled' or o.status = 'cancelled') * 100), 0)::bigint::text as cancelled_cents
+      from order_items oi join orders o on o.id = oi.order_id join products p on p.id = oi.product_id
+      where ${mine}`);
+
+    const lowStock = await ctx.db.select({ id: schema.products.id, name: schema.products.name, stock: schema.products.stock })
+      .from(schema.products).where(and(eq(schema.products.vendorId, me), eq(schema.products.isActive, true), sql`${schema.products.stock} <= ${LOW_STOCK_AT}`))
+      .orderBy(schema.products.stock).limit(20);
+
+    const series = fillDaily(daily.map((d) => ({ day: d.day, revenueCents: Number(d.cents), units: Number(d.units) })), lusakaDays(days, now));
+    const products = top.map((t) => ({ name: t.name, units: Number(t.units), revenueCents: Number(t.cents) }));
+    const deliveredCents = Number(totals?.delivered_cents ?? 0);
+    return {
+      days,
+      daily: series,
+      salesCents: series.reduce((s, d) => s + d.revenueCents, 0),
+      units: series.reduce((s, d) => s + d.units, 0),
+      orders: Number(totals?.orders ?? 0),
+      topByRevenue: [...products].sort((a, b) => b.revenueCents - a.revenueCents || b.units - a.units).slice(0, 5),
+      topByUnits: [...products].sort((a, b) => b.units - a.units || b.revenueCents - a.revenueCents).slice(0, 5),
+      cancelled: { items: Number(totals?.cancelled_items ?? 0), valueCents: Number(totals?.cancelled_cents ?? 0) },
+      earnings: { deliveredCents, commissionBps: PEZA_COMMISSION_BPS, ...commissionSplit(deliveredCents) },
+      lowStock: { threshold: LOW_STOCK_AT, products: lowStock },
+    };
+  }),
+
+  /** This seller's order lines, newest first, for the CSV download. Amounts in ngwee. */
+  exportOrders: protectedProcedure.query(async ({ ctx }) => {
+    const lines = await rows<{ order_number: string; created_at: string; product_name: string; quantity: number; price_cents: string; total_cents: string; item_status: string; order_status: string }>(ctx.db, sql`
+      select o.order_number, o.created_at::text as created_at, oi.product_name, oi.quantity,
+             round(oi.price * 100)::bigint::text as price_cents, round(oi.total * 100)::bigint::text as total_cents,
+             oi.fulfillment_status as item_status, o.status as order_status
+      from order_items oi join orders o on o.id = oi.order_id join products p on p.id = oi.product_id
+      where p.vendor_id = ${ctx.user.id}
+      order by o.created_at desc, oi.id
+      limit ${EXPORT_LIMIT}`);
+    return {
+      truncated: lines.length === EXPORT_LIMIT,
+      // orders.created_at is a UTC timestamp without zone: mark it as UTC.
+      rows: lines.map((l) => ({ orderNumber: l.order_number, createdAt: `${l.created_at.replace(" ", "T")}Z`, productName: l.product_name, quantity: Number(l.quantity), unitPriceCents: Number(l.price_cents), lineTotalCents: Number(l.total_cents), itemStatus: l.item_status, orderStatus: l.order_status })),
+    };
+  }),
+
   /** Orders containing this vendor's products, grouped per order, newest first. */
   orders: protectedProcedure.input(z.object({ filter: z.enum(ORDER_FILTERS).default("open") }).optional()).query(async ({ ctx, input }) => {
     const filter = input?.filter ?? "open";
