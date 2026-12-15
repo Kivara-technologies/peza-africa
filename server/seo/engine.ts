@@ -27,6 +27,9 @@ const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:
 const SALES = sql`('paid','processing','shipped','delivered')`;
 
 export async function runJob(db: Db, job: string, trigger: Trigger, fn: () => Promise<JobOutcome>): Promise<{ job: string; status: string; summary?: Record<string, unknown>; error?: string }> {
+  // A run the platform killed (function timeout) never finishes; close it so the log stays truthful.
+  await db.execute(sql`update seo_job_runs set status = 'failed', finished_at = now(), error = 'Timed out: the function was stopped before this job finished'
+    where job = ${job} and finished_at is null and started_at < now() - interval '10 minutes'`);
   const [run] = await rows<{ id: number }>(db, sql`insert into seo_job_runs (job, trigger) values (${job}, ${trigger}) returning id`);
   try {
     const out = await fn();
@@ -119,12 +122,23 @@ export async function seedCatalogKeywords(db: Db): Promise<JobOutcome> {
     cats.map((c) => ({ slug: c.slug, name: SEO_CATEGORIES[c.slug] ?? c.name, path: SEO_CATEGORIES[c.slug] ? `/${c.slug}` : `/shop?cat=${c.slug}` })),
     products.filter((p) => !isDemo(p)),
   );
+  // Batched: one round trip per 200 rows. Row-by-row inserts ran past Vercel's 30 s limit,
+  // which killed the weekly run before product SEO drafts were created.
+  const unique = [...new Map(seeds.map((x) => [x.keyword, x])).values()];
+  const clusterNames = [...new Map(unique.map((x) => [x.clusterName, x.clusterType])).entries()];
+  const clusterId = new Map<string, number>();
+  for (let i = 0; i < clusterNames.length; i += 200) {
+    const chunk = clusterNames.slice(i, i + 200);
+    const r = await rows<{ id: number; name: string }>(db, sql`insert into seo_keyword_clusters (name, type)
+      values ${values(chunk.map(([name, type]) => sql`(${name}, ${type})`))}
+      on conflict (name) do update set type = seo_keyword_clusters.type returning id, name`);
+    for (const c of r) clusterId.set(c.name, c.id);
+  }
   let added = 0;
-  for (const s of seeds) {
-    const [cluster] = await rows<{ id: number }>(db, sql`insert into seo_keyword_clusters (name, type) values (${s.clusterName}, ${s.clusterType})
-      on conflict (name) do update set type = seo_keyword_clusters.type returning id`);
+  for (let i = 0; i < unique.length; i += 200) {
+    const chunk = unique.slice(i, i + 200);
     const r = await rows<{ id: number }>(db, sql`insert into seo_keywords (keyword, intent, cluster_id, target_url, conversion_relevance, source, confidence, notes)
-      values (${s.keyword}, ${s.intent}, ${cluster.id}, ${s.targetUrl}, ${conversionRelevance(s.intent)}, ${s.source}, ${s.confidence}, ${s.notes ?? null})
+      values ${values(chunk.map((k) => sql`(${k.keyword}, ${k.intent}, ${clusterId.get(k.clusterName) ?? null}, ${k.targetUrl}, ${conversionRelevance(k.intent)}, ${k.source}, ${k.confidence}, ${k.notes ?? null})`))}
       on conflict (keyword) do update set cluster_id = coalesce(seo_keywords.cluster_id, excluded.cluster_id) returning id`);
     added += r.length;
   }
@@ -357,7 +371,8 @@ export const SCHEDULES = {
   daily: ["technical_audit", "search_console_pull", "keyword_sync", "whatsapp_order_links", "competitor_monitor"],
   // Own cron so the daily run stays inside the 30-second function limit.
   sync: ["gsc_index_status", "ga4_pull", "social_insights"],
-  weekly: ["keyword_seed", "keyword_research", "product_seo_proposals", "social_drafts", "content_opportunities", "catalog_status", "weekly_report"],
+  // Drafts first: they are what people act on, and the run can stop at the 30 s limit.
+  weekly: ["product_seo_proposals", "keyword_seed", "keyword_research", "social_drafts", "content_opportunities", "catalog_status", "weekly_report"],
   monthly: ["core_web_vitals", "monthly_report"],
 } as const;
 export type Schedule = keyof typeof SCHEDULES;
@@ -385,9 +400,16 @@ export function jobFn(db: Db, name: JobName, env: Env = process.env): () => Prom
   }
 }
 
+export const SCHEDULE_BUDGET_MS = 22_000;
+
 export async function runSchedule(db: Db, schedule: Schedule, trigger: Trigger = "cron", env: Env = process.env) {
   if (!(await seoInstalled(db))) return { schedule, skipped: "SEO tables are not installed (apply db/migrations/0021_seo_engine.sql)" };
   const results = [];
-  for (const name of SCHEDULES[schedule]) results.push(await runJob(db, name, trigger, jobFn(db, name, env)));
+  const started = Date.now();
+  for (const name of SCHEDULES[schedule]) {
+    // Leave headroom under the 30 s function limit rather than being killed mid-job.
+    if (Date.now() - started > SCHEDULE_BUDGET_MS) { results.push({ job: name, status: "skipped", summary: { reason: "Time budget used; runs next time or with Run now" } }); continue; }
+    results.push(await runJob(db, name, trigger, jobFn(db, name, env)));
+  }
   return { schedule, lusakaDate: lusakaDate(), results };
 }

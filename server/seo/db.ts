@@ -1,10 +1,9 @@
 import { sql, type SQL } from "drizzle-orm";
+import { rows } from "../lib/sql.js";
 
 export type Db = { execute: (q: SQL) => Promise<unknown> };
-
-export async function rows<T>(db: Db, q: SQL): Promise<T[]> {
-  return (await db.execute(q)) as unknown as T[];
-}
+// Same helper as the rest of the server: handles postgres-js arrays and PGlite { rows }.
+export { rows };
 
 /** True when Postgres says a table doesn't exist yet (migration 0021 not applied). */
 export function isMissingTable(e: unknown): boolean {
