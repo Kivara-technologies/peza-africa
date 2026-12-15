@@ -116,6 +116,17 @@ export function parseSitemap(xml: string): { urls: string[]; hasLastmod: boolean
   };
 }
 
+/**
+ * Picks up to max URLs spread across the whole sitemap (first URL always kept), so a
+ * capped audit sees product pages too, not just the first block of static pages.
+ */
+export function sampleEvenly<T>(items: T[], max: number): T[] {
+  if (max <= 0) return [];
+  if (items.length <= max) return items.slice();
+  const step = items.length / max;
+  return Array.from({ length: max }, (_, i) => items[Math.floor(i * step)]);
+}
+
 /** 0-100. Weighted by severity, averaged over pages so big sites aren't punished for size. */
 export function healthScore(issues: Issue[], pages: number): number {
   if (pages <= 0) return 0;
@@ -163,7 +174,7 @@ export async function runTechnicalAudit(opts: { base: string; fetchImpl?: Fetch;
   if (sm.status !== 200) issues.push({ url: "/sitemap.xml", code: "sitemap_unavailable", severity: "critical", message: `sitemap.xml returns ${sm.status}` });
   const sitemap = parseSitemap(sm.status === 200 ? sm.text : "");
   if (sm.status === 200 && !sitemap.hasLastmod) issues.push({ url: "/sitemap.xml", code: "sitemap_no_lastmod", severity: "low", message: "Sitemap has no <lastmod> dates" });
-  const toCheck = sitemap.urls.slice(0, opts.maxPages ?? 80);
+  const toCheck = sampleEvenly(sitemap.urls, opts.maxPages ?? 80);
   const pages: PageFacts[] = [];
   await pool(toCheck, opts.concurrency ?? 6, async (url) => {
     if (Date.now() > deadline) return;
