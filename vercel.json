@@ -19,6 +19,7 @@
     { "path": "/api/cron/seo-weekly", "schedule": "30 4 * * 1" },
     { "path": "/api/cron/seo-monthly", "schedule": "30 5 1 * *" }
   ],
+  "regions": ["dub1"],
   "functions": {
     "api/[...path].ts": { "maxDuration": 30 }
   }
