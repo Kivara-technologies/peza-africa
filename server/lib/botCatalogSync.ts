@@ -107,9 +107,10 @@ export function sameFields(row: Omit<ExistingProduct, "id" | "sourceRef" | "sour
 
 interface Source { url: string; key: string }
 
-function sourceFromEnv(): Source {
+/** null when the old bot's database was never connected: there is then nothing to sync. */
+function sourceFromEnv(): Source | null {
   const url = process.env.BOT_SUPABASE_URL?.replace(/\/+$/, ""), key = process.env.BOT_SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("BOT_SUPABASE_URL / BOT_SUPABASE_SERVICE_ROLE_KEY are not configured");
+  if (!url || !key) return null;
   return { url, key };
 }
 
@@ -158,6 +159,8 @@ export async function syncBotCatalog(opts: SyncOptions = {}): Promise<SyncResult
     skipped: {}, writeBack: dry ? "dry run" : "ok", writtenBack: 0, links: {}, errors: [],
   };
   const skip = (reason: string) => { result.skipped[reason] = (result.skipped[reason] ?? 0) + 1; };
+
+  if (!src) { skip("bot database not configured"); return result; }
 
   const only = opts.businessId;
   const businesses = await fetchAll<BotBusiness>(src, "businesses", `select=id,name,whatsapp_number,category,location,status${only ? `&id=eq.${only}` : ""}`);

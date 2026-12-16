@@ -7,12 +7,16 @@ import { paymentWebhookRoutes } from "./routers/paymentWebhook.js";
 import { whatsappRoutes } from "./routes/whatsapp.js";
 import { cronRoutes } from "./routes/cron.js";
 import { trackRoutes } from "./routes/track.js";
+import { deadline } from "./lib/deadline.js";
 
 export const app = new Hono().basePath("/api");
 const DEFAULT_ALLOWED_ORIGINS = ["https://www.peza.africa", "https://peza.africa", "https://shop.peza.africa"];
 const envOrigins = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
 const allowedOrigins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]);
 app.use("/*", cors({ origin: (origin) => { if (!origin) return undefined; if (allowedOrigins.has(origin) || /^https:\/\/peza-africa-.*\.vercel\.app$/.test(origin)) return origin; return undefined; } }));
+// Shopper-facing routes only: cron jobs and payment webhooks must be left to finish.
+app.use("/trpc/*", deadline());
+app.use("/t/*", deadline());
 app.route("/webhooks", paymentWebhookRoutes);
 app.route("/whatsapp", whatsappRoutes);
 app.route("/cron", cronRoutes);
