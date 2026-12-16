@@ -3,6 +3,7 @@ import { router, publicProcedure } from "../trpc.js";
 import { schema } from "../../db/index.js";
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { visibleProduct } from "../lib/catalog.js";
+import { takeTurns } from "../../shared/takeTurns.js";
 
 export const productRouter = router({
   list: publicProcedure
@@ -71,13 +72,21 @@ export const productRouter = router({
     return product ?? null;
   }),
 
-  featured: publicProcedure.query(({ ctx }) => {
-    return ctx.db
-      .select()
-      .from(schema.products)
-      .where(and(eq(schema.products.featured, true), visibleProduct))
-      .orderBy(desc(schema.products.createdAt))
-      .limit(20);
+  // Homepage "Trending Now": only what a product card and the cart read (no descriptions, which are
+  // long spec sheets), with categories taking turns so one bulk import can't fill the whole row.
+  featured: publicProcedure.query(async ({ ctx }) => {
+    const p = schema.products;
+    const found = await ctx.db
+      .select({
+        id: p.id, name: p.name, price: p.price, comparePrice: p.comparePrice, image: p.image, realPhoto: p.realPhoto,
+        rating: p.rating, reviewCount: p.reviewCount, vendor: p.vendor, whatsappNumber: p.whatsappNumber,
+        laybyMonths: p.laybyMonths, stock: p.stock, isDeal: p.isDeal, categorySlug: p.categorySlug,
+      })
+      .from(p)
+      .where(and(eq(p.featured, true), visibleProduct))
+      .orderBy(desc(p.createdAt), desc(p.id))
+      .limit(200);
+    return takeTurns(found, (x) => x.categorySlug ?? "").slice(0, 10);
   }),
 
   deals: publicProcedure.query(({ ctx }) => {
