@@ -5,7 +5,7 @@ import { schema } from "../../db/index.js";
  * A product shoppers (web and WhatsApp) may see and buy: the listing is active,
  * and it is either PEZA's own stock or belongs to an approved seller.
  */
-export const visibleProduct = sql`(${schema.products.isActive} and (${schema.products.vendorId} is null or exists (select 1 from profiles sp where sp.id = ${schema.products.vendorId} and sp.seller_status = 'approved')))`;
+export const visibleProduct = sql`(${schema.products.isActive} and ${schema.products.status} = 'approved' and not ${schema.products.sellerHidden} and (${schema.products.vendorId} is null or exists (select 1 from profiles sp where sp.id = ${schema.products.vendorId} and sp.seller_status = 'approved')))`;
 
 export const SELLER_STATUSES = ["pending", "approved", "rejected", "suspended"] as const;
 export type SellerStatus = (typeof SELLER_STATUSES)[number];
@@ -21,4 +21,25 @@ export type SellerDecision = keyof typeof SELLER_DECISIONS;
 
 export function sellerDecisionAllowed(decision: SellerDecision, current: string | null): boolean {
   return current !== null && (SELLER_DECISIONS[decision].from as readonly string[]).includes(current);
+}
+
+/** A seller is trusted after this many of their products were approved by an admin. */
+export const TRUST_AFTER_APPROVALS = 3;
+/** The free pilot: the first approved Lusaka sellers, for a limited time. */
+export const PILOT_COHORT = "lusaka-pilot-50";
+export const PILOT_SLOTS = 50;
+export const PILOT_MONTHS = 3;
+
+export const PRODUCT_STATUSES = ["pending", "approved", "rejected"] as const;
+export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
+
+/** Admin decisions on a seller's product, and which current statuses each is allowed from. */
+export const PRODUCT_DECISIONS = {
+  approve: { from: ["pending", "rejected"], to: "approved" },
+  reject: { from: ["pending", "approved"], to: "rejected" },
+} as const satisfies Record<string, { from: readonly ProductStatus[]; to: ProductStatus }>;
+export type ProductDecision = keyof typeof PRODUCT_DECISIONS;
+
+export function productDecisionAllowed(decision: ProductDecision, current: string): boolean {
+  return (PRODUCT_DECISIONS[decision].from as readonly string[]).includes(current);
 }

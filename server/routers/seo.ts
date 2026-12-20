@@ -129,7 +129,7 @@ export const seoRouter = router({
         count(*) filter (where exists (select 1 from seo_approvals a where a.kind = 'product_seo' and a.target_id = p.id::text and a.status = 'pending'))::int as pending,
         count(*) filter (where p.real_photo is null)::int as "noPhoto",
         count(*) filter (where length(coalesce(p.description,'')) < 80)::int as thin
-      from products p where p.is_active and p.stock > 0 and coalesce(p.slug,'') not like 'demo-%'`);
+      from products p where p.is_active and p.status = 'approved' and not p.seller_hidden and p.stock > 0 and coalesce(p.slug,'') not like 'demo-%'`);
     const [kw] = await rows<{ total: number; verified: number; hypothesis: number; withVolume: number }>(ctx.db, sql`
       select count(*)::int as total, count(*) filter (where confidence = 'verified')::int as verified,
         count(*) filter (where confidence = 'hypothesis')::int as hypothesis, count(*) filter (where search_volume is not null)::int as "withVolume" from seo_keywords`);

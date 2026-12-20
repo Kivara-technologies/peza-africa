@@ -7,6 +7,7 @@ export const TEMPLATES = {
   vendorNewOrder: "peza_order_vendor_new",
   buyerConfirm: "peza_order_buyer_confirm",
   opsAlert: "peza_order_ops_alert",
+  sellerApplication: "peza_seller_application_ops",
 } as const;
 
 export type Recipient = { role: "buyer" | "vendor" | "ops"; phone: string | null };

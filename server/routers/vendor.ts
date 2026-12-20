@@ -7,6 +7,10 @@ import { enqueue, dispatchNow } from "../lib/outbox.js";
 import { normalizeZambianPhone } from "../lib/phone.js";
 import { VENDOR_ACTIONS, isMultiSellerOrder, canApply, targetStatus, refusalReason, rollupOrderStatus, vendorShareStatus, buyerStatusNotice } from "../lib/fulfilment.js";
 import { rows } from "../lib/sql.js";
+import { limit } from "../lib/rateLimit.js";
+import { uploadSellerProductImage } from "../lib/storage.js";
+import { notifyApplication } from "../lib/sellerNotify.js";
+import { isPhoneEmail } from "../lib/sellerAuth.js";
 import { INSIGHT_PERIODS, PEZA_COMMISSION_BPS, commissionSplit, fillDaily, lusakaDays, periodStart } from "../../shared/sellerInsights.js";
 
 /** A Postgres `timestamp` literal (UTC, no zone) for comparing with orders.created_at. */
@@ -24,9 +28,11 @@ const sellerApplicationInput = z.object({
   businessType: z.string().trim().min(2, "Tell us what you sell").max(100),
   businessDescription: z.string().trim().max(1000).optional(),
   phone: z.string().trim().min(9, "A WhatsApp number is required").max(40),
-  city: z.string().trim().min(2, "City is required").max(100),
+  city: z.string().trim().min(2, "City is required").max(100).default("Lusaka"),
+  /** Area or compound in Lusaka, e.g. Kabulonga, Chilenje, Matero. Required for Lusaka shops. */
+  area: z.string().trim().max(100).optional(),
   address: z.string().trim().max(300).optional(),
-});
+}).refine((v) => v.city.toLowerCase() !== "lusaka" || (v.area?.length ?? 0) >= 2, { message: "Tell us your area in Lusaka", path: ["area"] });
 
 /** Read fresh from the database: the profile on ctx can be cached for a short time. */
 async function requireApprovedSeller(ctx: { db: typeof import("../../db/index.js").db; user: { id: string } }) {
@@ -41,17 +47,22 @@ async function requireApprovedSeller(ctx: { db: typeof import("../../db/index.js
 export const vendorRouter = router({
   /** Where this account stands as a seller. */
   sellerStatus: protectedProcedure.query(async ({ ctx }) => {
-    const [me] = await ctx.db.select({ status: schema.profiles.sellerStatus, appliedAt: schema.profiles.sellerAppliedAt, reviewNote: schema.profiles.sellerReviewNote, businessName: schema.profiles.businessName, businessType: schema.profiles.businessType, businessDescription: schema.profiles.businessDescription, phone: schema.profiles.phone, city: schema.profiles.city, address: schema.profiles.address }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
+    const [me] = await ctx.db.select({ status: schema.profiles.sellerStatus, appliedAt: schema.profiles.sellerAppliedAt, reviewNote: schema.profiles.sellerReviewNote, businessName: schema.profiles.businessName, businessType: schema.profiles.businessType, businessDescription: schema.profiles.businessDescription, phone: schema.profiles.phone, city: schema.profiles.city, area: schema.profiles.sellerArea, address: schema.profiles.address, trusted: schema.profiles.trustedSeller, pilotEndsAt: schema.profiles.pilotEndsAt }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
     return { ...me, status: (me?.status ?? "none") as "none" | "pending" | "approved" | "rejected" | "suspended" };
   }),
   applyAsSeller: protectedProcedure.input(sellerApplicationInput).mutation(async ({ ctx, input }) => {
-    const [me] = await ctx.db.select({ sellerStatus: schema.profiles.sellerStatus }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
+    await limit(ctx.db, `apply:${ctx.user.id}`, 6, 60 * 60_000, "Too many updates. Please try again in an hour.");
+    const [me] = await ctx.db.select({ sellerStatus: schema.profiles.sellerStatus, email: schema.profiles.email, signupMethod: schema.profiles.signupMethod }).from(schema.profiles).where(eq(schema.profiles.id, ctx.user.id)).limit(1);
     if (me?.sellerStatus === "approved") return { status: "approved" as const };
     if (me?.sellerStatus === "suspended") throw new TRPCError({ code: "FORBIDDEN", message: "Your seller account is suspended. Contact PEZA support." });
     const phone = normalizeZambianPhone(input.phone);
     if (!phone) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a valid Zambian WhatsApp number" });
-    await ctx.db.update(schema.profiles).set({ businessName: input.businessName, businessType: input.businessType, businessDescription: input.businessDescription ?? null, phone, city: input.city, address: input.address ?? null, sellerStatus: "pending", sellerAppliedAt: new Date(), sellerReviewedAt: null, sellerReviewedBy: null, sellerReviewNote: null }).where(eq(schema.profiles.id, ctx.user.id));
+    const method = me?.signupMethod ?? (me?.email && !isPhoneEmail(me.email) ? "email" : "phone");
+    const area = input.city.toLowerCase() === "lusaka" ? (input.area ?? null) : null;
+    await ctx.db.update(schema.profiles).set({ businessName: input.businessName, businessType: input.businessType, businessDescription: input.businessDescription ?? null, phone, city: input.city, sellerArea: area, signupMethod: method, address: input.address ?? null, sellerStatus: "pending", sellerAppliedAt: new Date(), sellerReviewedAt: null, sellerReviewedBy: null, sellerReviewNote: null }).where(eq(schema.profiles.id, ctx.user.id));
     invalidateProfileCache(ctx.user.id);
+    // Only tell staff about a first application or a re-application, not every edit of a pending one.
+    if (me?.sellerStatus !== "pending") await notifyApplication({ businessName: input.businessName, category: input.businessType, area: area ?? input.city, phone, method: method as "phone" | "email", email: me?.email && !isPhoneEmail(me.email) ? me.email : null }, { db: ctx.db });
     return { status: "pending" as const };
   }),
   myProducts: protectedProcedure.query(({ ctx }) => ctx.db.select().from(schema.products).where(eq(schema.products.vendorId, ctx.user.id)).orderBy(desc(schema.products.createdAt))),
@@ -60,7 +71,7 @@ export const vendorRouter = router({
     const [category] = await ctx.db.select().from(schema.categories).where(eq(schema.categories.slug, input.categorySlug)).limit(1);
     if (!category) throw new TRPCError({ code: "BAD_REQUEST", message: "Unknown category" });
     const [created] = await ctx.db.insert(schema.products).values({ name: input.name, description: input.description ?? null, price: input.price.toString(), comparePrice: input.comparePrice?.toString() ?? null, image: input.image, categoryId: category.id, categorySlug: input.categorySlug, vendorId: ctx.user.id, vendor: ctx.user.name ?? "PEZA Seller", whatsappNumber: input.whatsappNumber ?? ctx.user.phone ?? null, laybyMonths: input.laybyMonths ?? null, stock: input.stock }).returning();
-    await ctx.db.insert(schema.adminAuditLog).values({ actorId: ctx.user.id, action: "vendor.addProduct", targetType: "product", targetId: String(created.id), detail: { name: created.name, price: created.price, categorySlug: input.categorySlug } });
+    await ctx.db.insert(schema.adminAuditLog).values({ actorId: ctx.user.id, action: "vendor.addProduct", targetType: "product", targetId: String(created.id), detail: { name: created.name, price: created.price, categorySlug: input.categorySlug, status: created.status, autoPublished: created.autoPublished } });
     return created;
   }),
   updateProduct: protectedProcedure.input(productInput.partial().extend({ id: z.number() })).mutation(async ({ ctx, input }) => {
@@ -76,7 +87,34 @@ export const vendorRouter = router({
     const [existing] = await ctx.db.select().from(schema.products).where(eq(schema.products.id, input.id)).limit(1);
     if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
     if (existing.vendorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only delete your own products" });
-    await ctx.db.delete(schema.products).where(eq(schema.products.id, input.id)); return { success: true };
+    try { await ctx.db.delete(schema.products).where(eq(schema.products.id, input.id)); }
+    catch { throw new TRPCError({ code: "CONFLICT", message: "This product has orders, so it can't be deleted. Unpublish it instead." }); }
+    return { success: true };
+  }),
+  /** Seller's own switch: take a product off the shop, or put it back. Only approved products can be live. */
+  setHidden: protectedProcedure.input(z.object({ id: z.number(), hidden: z.boolean() })).mutation(async ({ ctx, input }) => {
+    await requireApprovedSeller(ctx);
+    const [existing] = await ctx.db.select({ vendorId: schema.products.vendorId }).from(schema.products).where(eq(schema.products.id, input.id)).limit(1);
+    if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
+    if (existing.vendorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only change your own products" });
+    await ctx.db.update(schema.products).set({ sellerHidden: input.hidden }).where(eq(schema.products.id, input.id));
+    return { hidden: input.hidden };
+  }),
+  /** Photo upload: the page shrinks the picture and sends it as a data URL. Returns its public address. */
+  uploadImage: protectedProcedure.input(z.object({ dataUrl: z.string().max(5_000_000) })).mutation(async ({ ctx, input }) => {
+    await requireApprovedSeller(ctx);
+    await limit(ctx.db, `upload:${ctx.user.id}`, 40, 60 * 60_000, "Too many uploads. Please try again in a while.");
+    return { url: await uploadSellerProductImage(ctx.user.id, input.dataUrl) };
+  }),
+  /** Where this seller stands on the approval rule, for the dashboard banner. */
+  trust: protectedProcedure.query(async ({ ctx }) => {
+    const [t] = await rows<{ trusted: boolean; revoked: boolean; approved: number; pending: number; rejected: number }>(ctx.db, sql`
+      select p.trusted_seller as trusted, p.trust_revoked_at is not null as revoked,
+        (select count(*)::int from products where vendor_id = p.id and status = 'approved' and reviewed_by is not null) as approved,
+        (select count(*)::int from products where vendor_id = p.id and status = 'pending') as pending,
+        (select count(*)::int from products where vendor_id = p.id and status = 'rejected') as rejected
+      from profiles p where p.id = ${ctx.user.id}`);
+    return { trusted: !!t?.trusted, revoked: !!t?.revoked, approvedByPeza: t?.approved ?? 0, needed: Math.max(0, 3 - (t?.approved ?? 0)), pending: t?.pending ?? 0, rejected: t?.rejected ?? 0 };
   }),
   salesSummary: protectedProcedure.query(async ({ ctx }) => {
     const myProducts = await ctx.db.select({ id: schema.products.id }).from(schema.products).where(eq(schema.products.vendorId, ctx.user.id)); const productIds = myProducts.map((p) => p.id);

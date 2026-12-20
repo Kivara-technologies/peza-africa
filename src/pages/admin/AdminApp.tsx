@@ -24,12 +24,12 @@ const OppEmployers = lazy(() => import("./Opportunities").then((m) => ({ default
 const OppReports = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppReports })));
 const OppAutomation = lazy(() => import("./Opportunities").then((m) => ({ default: m.OppAutomation })));
 
-type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "sellers" | "riders" | "orders" | "messages" | "stories" | "oppListings" | "oppEmployers" | "oppReports" | "trade" };
+type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "products" | "sellers" | "riders" | "orders" | "messages" | "stories" | "oppListings" | "oppEmployers" | "oppReports" | "trade" };
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: "", items: [{ to: "/admin", label: "Overview", icon: LayoutDashboard }] },
   { group: "Commerce", items: [
     { to: "/admin/orders", label: "Orders", icon: ShoppingBag, badge: "orders" },
-    { to: "/admin/products", label: "Products", icon: Package },
+    { to: "/admin/products", label: "Products", icon: Package, badge: "products" },
     { to: "/admin/import", label: "Import products", icon: Upload },
   ] },
   { group: "Partners", items: [

@@ -4,18 +4,20 @@ import { Store, Clock, ShieldAlert, CheckCircle2, Truck, Wallet, Users } from "l
 import { trpc } from "@/providers/trpc";
 
 type Status = "none" | "pending" | "rejected" | "suspended" | "approved";
-type Prefill = { businessName?: string | null; businessType?: string | null; businessDescription?: string | null; phone?: string | null; city?: string | null; address?: string | null; reviewNote?: string | null; appliedAt?: Date | string | null };
+type Prefill = { area?: string | null; businessName?: string | null; businessType?: string | null; businessDescription?: string | null; phone?: string | null; city?: string | null; address?: string | null; reviewNote?: string | null; appliedAt?: Date | string | null };
 
+const LUSAKA_AREAS = ["Kabulonga", "Woodlands", "Roma", "Chelston", "Kalingalinga", "Matero", "Kabwata", "Chilenje", "Garden", "Northmead", "Olympia", "Rhodes Park", "Chawama", "Kanyama", "Chainda", "Lusaka CBD", "Chelstone", "Makeni", "Ibex Hill", "Chamba Valley", "Other area in Lusaka"];
 const TYPES = ["Phones & electronics", "Fashion & shoes", "Beauty & personal care", "Groceries", "Home & living", "Baby & kids", "Automotive", "Agriculture", "Other"];
 
 export default function SellerApplication({ status, prefill }: { status: Status; prefill: Prefill }) {
   const utils = trpc.useUtils();
   const [editing, setEditing] = useState(status === "none" || status === "rejected");
-  const [form, setForm] = useState({ businessName: prefill.businessName ?? "", businessType: prefill.businessType ?? "", businessDescription: prefill.businessDescription ?? "", phone: prefill.phone ?? "", city: prefill.city ?? "", address: prefill.address ?? "" });
+  const [form, setForm] = useState({ businessName: prefill.businessName ?? "", businessType: prefill.businessType ?? "", businessDescription: prefill.businessDescription ?? "", phone: prefill.phone ?? "", city: prefill.city || "Lusaka", area: prefill.area ?? "", address: prefill.address ?? "" });
   const apply = trpc.vendor.applyAsSeller.useMutation({
     onSuccess: () => { toast.success("Application sent. PEZA will review it shortly."); setEditing(false); utils.vendor.sellerStatus.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
+  const isLusaka = form.city.trim().toLowerCase() === "lusaka";
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const input = "w-full rounded-xl border border-peza-cream-dark bg-white px-3.5 py-2.5 text-sm text-peza-brown outline-none focus:border-peza-orange focus:ring-4 focus:ring-peza-orange/10";
 
@@ -46,14 +48,17 @@ export default function SellerApplication({ status, prefill }: { status: Status;
 
       {status === "rejected" && <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">Your last application wasn't approved{prefill.reviewNote ? `: ${prefill.reviewNote}` : "."} Update your details and send it again.</div>}
 
-      <form onSubmit={(e) => { e.preventDefault(); apply.mutate({ ...form, businessDescription: form.businessDescription || undefined, address: form.address || undefined }); }} className="mt-5 space-y-4 rounded-3xl border border-peza-cream-dark bg-white p-5 shadow-sm">
+      <form onSubmit={(e) => { e.preventDefault(); apply.mutate({ ...form, area: isLusaka ? form.area : undefined, businessDescription: form.businessDescription || undefined, address: form.address || undefined }); }} className="mt-5 space-y-4 rounded-3xl border border-peza-cream-dark bg-white p-5 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">Business name *</span><input required value={form.businessName} onChange={set("businessName")} className={input} placeholder="e.g. Mwila Electronics" /></label>
           <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">What do you sell? *</span>
             <select required value={form.businessType} onChange={set("businessType")} className={input}><option value="">Choose…</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>
           </label>
-          <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">WhatsApp number *</span><input required value={form.phone} onChange={set("phone")} className={input} placeholder="097 123 4567" inputMode="tel" /></label>
+          <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">WhatsApp number *</span><input required value={form.phone} onChange={set("phone")} className={input} placeholder="097 123 4567" inputMode="tel" /><span className="mt-1 block text-[11px] text-gray-400">Buyers and PEZA message you here.</span></label>
           <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">Town / city *</span><input required value={form.city} onChange={set("city")} className={input} placeholder="Lusaka" /></label>
+          {isLusaka && <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-semibold text-peza-brown">Area in Lusaka *</span>
+            <select required value={form.area} onChange={set("area")} className={input}><option value="">Choose your area…</option>{LUSAKA_AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+          </label>}
         </div>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">Shop or pickup address</span><input value={form.address} onChange={set("address")} className={input} placeholder="Where riders collect orders" /></label>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-peza-brown">About your business</span><textarea value={form.businessDescription} onChange={set("businessDescription")} rows={3} className={input} placeholder="How long you've been selling, where you get stock, anything that helps us approve you" /></label>

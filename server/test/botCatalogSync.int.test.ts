@@ -36,7 +36,7 @@ vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
 
 const biz = (over: Partial<BotBusiness> = {}): BotBusiness => ({ id: randomUUID(), name: "Mama Grace Grocery", whatsapp_number: "260971234567", category: "food", location: "Soweto Market, Lusaka", status: "active", ...over });
 const prod = (b: BotBusiness, over: Partial<BotProduct> = {}): BotProduct & { shop_product_id: number | null } => ({ id: randomUUID(), business_id: b.id, name: "Fresh Tomatoes (1kg)", price: 25, is_available: true, image_url: null, description: null, category: null, shop_product_id: null, ...over });
-const shopRow = (botId: string) => one<{ id: number; name: string; price: string; image: string; real_photo: string | null; category_slug: string | null; is_active: boolean; vendor_id: string; vendor: string; whatsapp_number: string }>(db, sql`select * from products where source_ref = ${"wa-bot:" + botId}`);
+const shopRow = (botId: string) => one<{ id: number; name: string; price: string; image: string; real_photo: string | null; category_slug: string | null; is_active: boolean; status: string; vendor_id: string; vendor: string; whatsapp_number: string }>(db, sql`select * from products where source_ref = ${"wa-bot:" + botId}`);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const publicCaller = () => appRouter.createCaller({ user: null, db: db as any, ip: "test" });
 
@@ -70,6 +70,11 @@ describe("classifyProduct", () => {
     expect(shopPhone("")).toBeNull();
   });
 });
+
+/** Run SQL as PEZA staff: the product approval guard (migration 0030) only lets moderator mode set status, featured and the like. */
+async function asModerator(statement: ReturnType<typeof sql>) {
+  await db.transaction(async (tx) => { await tx.execute(sql`select set_config('peza.moderator', 'on', true)`); await tx.execute(statement); });
+}
 
 describe("syncBotCatalog, end to end", () => {
   const grace = biz(), plumber = biz({ name: "Fix-It Plumbing", whatsapp_number: "260962222222", category: "services" });
@@ -107,6 +112,10 @@ describe("syncBotCatalog, end to end", () => {
     expect(r).toMatchObject({ inserted: 0, updated: 0, unchanged: 2, writtenBack: 2 });
     expect(r.links[tomatoes.id]).toBe(t!.id);
     expect(tomatoes.shop_product_id).toBe(t!.id);
+    // A new seller's first products wait for PEZA's approval, even when they come from the WhatsApp bot.
+    expect(t!.status).toBe("pending");
+    expect(await publicCaller().product.byId({ id: t!.id })).toBeNull();
+    await asModerator(sql`update products set status = 'approved' where source_ref is not null`);
     expect((await publicCaller().product.byId({ id: t!.id }))?.name).toBe("Fresh Tomatoes (1kg)");
   });
 
@@ -118,7 +127,7 @@ describe("syncBotCatalog, end to end", () => {
 
   it("follows bot-side edits, sold-out toggles and deletions, without touching shop-owned fields", async () => {
     const t = await shopRow(tomatoes.id);
-    await db.execute(sql`update products set featured = true, stock = 3 where id = ${t!.id}`);
+    await asModerator(sql`update products set featured = true, stock = 3 where id = ${t!.id}`);
     tomatoes.price = 30;
     onions.is_available = false;
     const r1 = await syncBotCatalog();
@@ -133,7 +142,7 @@ describe("syncBotCatalog, end to end", () => {
     bot.bot_products.push(tomatoes);
   });
 
-  it("by default adopts an existing shop account with the same WhatsApp number and lists it at once", async () => {
+  it("by default adopts an existing shop account with the same WhatsApp number and lists it for PEZA to approve", async () => {
     const existingId = randomUUID();
     await db.execute(sql`insert into profiles (id, name, phone, role) values (${existingId}, 'WhatsApp customer', '+260955555555', 'customer')`);
     const shopper = biz({ name: "Chanda Fashions", whatsapp_number: "0955555555", category: "fashion" });
@@ -146,6 +155,9 @@ describe("syncBotCatalog, end to end", () => {
     const id = (await shopRow(dress.id))!.id;
     expect(r.links[dress.id]).toBe(id);
     expect(dress.shop_product_id).toBe(id);
+    expect((await shopRow(dress.id))?.status).toBe("pending"); // listed, but PEZA approves the first products
+    expect(await publicCaller().product.byId({ id })).toBeNull();
+    await asModerator(sql`update products set status = 'approved' where id = ${id}`);
     expect((await publicCaller().product.byId({ id }))?.name).toBe("Chitenge dress");
   });
 

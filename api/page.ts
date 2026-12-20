@@ -13,7 +13,7 @@ export const config = { runtime: "nodejs" };
 let shell: string | undefined; // index.html, kept for the life of this deployment
 
 type Row = { id: number; name: string; price: string };
-const REAL = sql`is_active and stock > 0 and coalesce(slug, '') not like 'demo-%'`;
+const REAL = sql`is_active and status = 'approved' and not seller_hidden and stock > 0 and coalesce(slug, '') not like 'demo-%'`;
 
 /** Body content is a bonus: if its queries fail the page still renders with the right head. */
 async function optional<T>(fn: () => Promise<T>, fallback: T): Promise<T> {

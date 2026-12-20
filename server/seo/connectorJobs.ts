@@ -42,7 +42,7 @@ export async function urlsToInspect(db: Db, limit: number): Promise<string[]> {
   const products = await rows<{ url: string }>(db, sql`
     select ${SITE} || '/product/' || p.id as url from products p
     left join lateral (select max(inspected_at) as at from seo_url_inspections i where i.url = ${SITE} || '/product/' || p.id) last on true
-    where p.is_active and coalesce(p.slug, '') not like 'demo-%'
+    where p.is_active and p.status = 'approved' and not p.seller_hidden and coalesce(p.slug, '') not like 'demo-%'
     order by last.at nulls first, p.id limit ${limit * 2}`);
   return [...fixed.filter((u) => !recent.has(u)), ...products.map((p) => p.url).filter((u) => !recent.has(u))].slice(0, limit);
 }

@@ -8,7 +8,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 export async function GET(): Promise<Response> {
   const products = await db.select({ id: schema.products.id, slug: schema.products.slug, image: schema.products.image, name: schema.products.name })
-    .from(schema.products).where(and(gt(schema.products.stock, 0), eq(schema.products.isActive, true))).limit(45000);
+    .from(schema.products).where(and(gt(schema.products.stock, 0), eq(schema.products.isActive, true), eq(schema.products.status, "approved"), eq(schema.products.sellerHidden, false))).limit(45000);
   const stories = await db.select({ slug: schema.stories.slug, updatedAt: schema.stories.updatedAt }).from(schema.stories).where(eq(schema.stories.status, "published")).limit(5000);
   const url = (path: string, extra = "") => `<url><loc>${esc(`${SITE}/${path}`)}</loc>${extra}</url>`;
   const entries = [
