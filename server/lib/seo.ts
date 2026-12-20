@@ -179,6 +179,7 @@ export function staticPage(path: string): Page {
     return { ...base, title: title(`Online Shopping in ${city}, Zambia | Peza`), jsonLd: [breadcrumbs(["Home", "/"], [city, `/${slug}`])],
       description: description(`Shop phones, fashion, groceries and more in ${city}. ${payText()}. Order online or on WhatsApp, no app needed.`) };
   }
+  if (path === "sell") return { ...base, title: title("Sell on Peza | Open an Online Shop in Zambia", "Sell on Peza"), description: description("Open your shop on Peza. Sign up with your phone number or email, list products with Kwacha prices and get orders on WhatsApp. Free 3-month pilot for Lusaka sellers.") };
   if (PUBLIC_PAGES[path]) return { ...base, title: title(`${PUBLIC_PAGES[path]} | Peza`), description: description(`${PUBLIC_PAGES[path]}. Peza is Zambia's online marketplace, with prices in Kwacha from local sellers.`) };
   if (PRIVATE_STORY_PAGES.has(path) || path.startsWith("stories/write/")) return { ...base, title: "PEZA Stories", description: "Write for PEZA Stories.", noindex: true };
   if (PRIVATE_PAGES.has(slug)) return { ...base, title: "Peza Shop", description: "Peza, Zambia's online marketplace.", noindex: true };
