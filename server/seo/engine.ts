@@ -63,7 +63,7 @@ export async function technicalAudit(db: Db, opts: { base?: string; fetchImpl?: 
 
 export async function cwvBaseline(db: Db, env: Env = process.env): Promise<JobOutcome> {
   if (!env.PAGESPEED_API_KEY) return { status: "skipped", summary: { reason: "PAGESPEED_API_KEY is not set" } };
-  const [product] = await rows<{ id: number }>(db, sql`select id from products where is_active and stock > 0 and coalesce(slug,'') not like 'demo-%' order by id limit 1`);
+  const [product] = await rows<{ id: number }>(db, sql`select id from products where is_active and status = 'approved' and not seller_hidden and stock > 0 and coalesce(slug,'') not like 'demo-%' order by id limit 1`);
   const urls = [`${SITE}/`, `${SITE}/electronics`, ...(product ? [`${SITE}/product/${product.id}`] : [])];
   const results = await Promise.allSettled(urls.map((u) => runPageSpeed(u, "mobile", env)));
   let ok = 0;
@@ -117,7 +117,7 @@ export async function syncKeywordsFromSearchConsole(db: Db): Promise<JobOutcome>
 export async function seedCatalogKeywords(db: Db): Promise<JobOutcome> {
   const cats = await rows<{ slug: string; name: string }>(db, sql`select slug, name from categories where is_active order by sort_order`);
   const products = await rows<{ id: number; name: string; categorySlug: string | null; slug: string | null }>(db, sql`
-    select id, name, category_slug as "categorySlug", slug from products where is_active and stock > 0 order by id limit 500`);
+    select id, name, category_slug as "categorySlug", slug from products where is_active and status = 'approved' and not seller_hidden and stock > 0 order by id limit 500`);
   const seeds = seedKeywords(
     cats.map((c) => ({ slug: c.slug, name: SEO_CATEGORIES[c.slug] ?? c.name, path: SEO_CATEGORIES[c.slug] ? `/${c.slug}` : `/shop?cat=${c.slug}` })),
     products.filter((p) => !isDemo(p)),
@@ -219,14 +219,14 @@ export async function proposeProductSeo(db: Db, env: Env = process.env, limit = 
   const products = await rows<ProductFacts>(db, sql`
     select p.id, p.name, p.description, p.price, p.compare_price as "comparePrice", p.image, p.stock, p.category_slug as "categorySlug", c.name as "categoryName", p.vendor, p.slug
     from products p left join categories c on c.slug = p.category_slug
-    where p.is_active and p.stock > 0 and coalesce(p.slug, '') not like 'demo-%'
+    where p.is_active and p.status = 'approved' and not p.seller_hidden and p.stock > 0 and coalesce(p.slug, '') not like 'demo-%'
       and not exists (select 1 from seo_approvals a where a.kind = 'product_seo' and a.target_id = p.id::text and a.status in ('pending', 'approved'))
       and not exists (select 1 from seo_product_overrides o where o.product_id = p.id)
     order by p.id limit ${limit}`);
   let created = 0, aiUsed = 0, aiRejected = 0;
   for (const p of products) {
     if (p.categorySlug && SEO_CATEGORIES[p.categorySlug]) p.categoryName = SEO_CATEGORIES[p.categorySlug];
-    const related = await rows<{ id: number; name: string }>(db, sql`select id, name from products where is_active and stock > 0 and id <> ${p.id} and category_slug = ${p.categorySlug} and coalesce(slug,'') not like 'demo-%' order by id limit 4`);
+    const related = await rows<{ id: number; name: string }>(db, sql`select id, name from products where is_active and status = 'approved' and not seller_hidden and stock > 0 and id <> ${p.id} and category_slug = ${p.categorySlug} and coalesce(slug,'') not like 'demo-%' order by id limit 4`);
     const clusters = await rows<{ name: string }>(db, sql`select distinct c.name from seo_keywords k join seo_keyword_clusters c on c.id = k.cluster_id where k.target_url = ${`/product/${p.id}`} or c.name = ${p.categoryName ?? ""} limit 5`);
     const proposal = templateProposal(p, related, clusters.map((c) => c.name));
     let generatedBy = "template";
@@ -253,7 +253,7 @@ export async function socialDraftsJob(db: Db, limit = 3): Promise<JobOutcome> {
     select p.id, p.name, p.price, c.name as "categoryName", p.category_slug as "categorySlug", p.vendor, p.stock
     from products p left join categories c on c.slug = p.category_slug
     left join (select oi.product_id, sum(oi.quantity) q from order_items oi join orders o on o.id = oi.order_id where o.status in ${SALES} and o.created_at >= now() - interval '60 days' group by 1) s on s.product_id = p.id
-    where p.is_active and p.stock > 0 and coalesce(p.slug,'') not like 'demo-%'
+    where p.is_active and p.status = 'approved' and not p.seller_hidden and p.stock > 0 and coalesce(p.slug,'') not like 'demo-%'
       and not exists (select 1 from seo_approvals a where a.kind = 'social_post' and a.target_id = p.id::text and a.created_at >= now() - interval '30 days')
     order by s.q desc nulls last, p.id desc limit ${limit}`);
   let created = 0;
@@ -265,7 +265,7 @@ export async function socialDraftsJob(db: Db, limit = 3): Promise<JobOutcome> {
   for (const p of products) for (const d of productDrafts({ ...p, categoryName: (p.categorySlug && SEO_CATEGORIES[p.categorySlug]) || p.categoryName }, campaign)) await insert(d, String(p.id));
   const [hasProfiles] = await rows<{ n: number }>(db, sql`select count(*)::int as n from seo_approvals where kind = 'social_post' and target_type = 'profile' and status in ('pending','approved','applied')`);
   if (!hasProfiles?.n) {
-    const cats = await rows<{ slug: string; name: string }>(db, sql`select distinct c.slug, c.name from categories c join products p on p.category_slug = c.slug where c.is_active and p.is_active and coalesce(p.slug,'') not like 'demo-%' limit 6`);
+    const cats = await rows<{ slug: string; name: string }>(db, sql`select distinct c.slug, c.name from categories c join products p on p.category_slug = c.slug where c.is_active and p.is_active and p.status = 'approved' and not p.seller_hidden and coalesce(p.slug,'') not like 'demo-%' limit 6`);
     for (const d of profileDrafts({ categories: cats.map((c) => SEO_CATEGORIES[c.slug] ?? c.name) })) await insert(d, null);
   }
   return { summary: { products: products.length, drafts: created, campaign } };
@@ -335,7 +335,7 @@ export async function buildReport(db: Db, period: "weekly" | "monthly", env: Env
   const [pending] = await rows<{ n: number }>(db, sql`select count(*)::int as n from seo_approvals where status = 'pending'`);
   const [failed] = await rows<{ n: number }>(db, sql`select count(*)::int as n from seo_job_runs where status = 'failed' and started_at >= ${from}::timestamptz`);
   const striking = await rows<{ keyword: string; position: number; impressions: number }>(db, sql`select keyword, position::float8, impressions from seo_keywords where source = 'gsc' and position between 4 and 20 order by opportunity_score desc nulls last limit 5`);
-  const [photos] = await rows<{ n: number }>(db, sql`select count(*)::int as n from products where is_active and stock > 0 and coalesce(slug,'') not like 'demo-%' and real_photo is null`);
+  const [photos] = await rows<{ n: number }>(db, sql`select count(*)::int as n from products where is_active and status = 'approved' and not seller_hidden and stock > 0 and coalesce(slug,'') not like 'demo-%' and real_photo is null`);
 
   const total = revenueByChannel.reduce((s, r) => s + r.orders, 0);
   const revenue = revenueByChannel.reduce((s, r) => s + r.revenue, 0);

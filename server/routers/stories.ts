@@ -11,7 +11,7 @@ type Db = { execute: (q: SQL) => Promise<unknown> };
 async function rows<T>(db: Db, q: SQL): Promise<T[]> { return (await db.execute(q)) as unknown as T[]; }
 
 type Viewer = { id: string; role: string } | null;
-const VISIBLE = sql`(p.is_active and (p.vendor_id is null or exists (select 1 from profiles sp where sp.id = p.vendor_id and sp.seller_status = 'approved')))`;
+const VISIBLE = sql`(p.is_active and p.status = 'approved' and not p.seller_hidden and (p.vendor_id is null or exists (select 1 from profiles sp where sp.id = p.vendor_id and sp.seller_status = 'approved')))`;
 
 /** Approved sellers and PEZA staff can write. Read fresh: ctx.user can be cached briefly. */
 async function writerAccess(db: Db, userId: string) {

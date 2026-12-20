@@ -9,6 +9,7 @@ import { marketRouter } from "./routers/market.js";
 import { chatRouter } from "./routers/chat.js";
 import { notificationRouter } from "./routers/notification.js";
 import { vendorRouter } from "./routers/vendor.js";
+import { sellRouter } from "./routers/sell.js";
 import { chilimbaRouter } from "./routers/chilimba.js";
 import { riderRouter } from "./routers/rider.js";
 import { importerRouter } from "./routers/importer.js";
@@ -34,6 +35,7 @@ export const appRouter = router({
   chat: chatRouter,
   notification: notificationRouter,
   vendor: vendorRouter,
+  sell: sellRouter,
   chilimba: chilimbaRouter,
   rider: riderRouter,
   importer: importerRouter,

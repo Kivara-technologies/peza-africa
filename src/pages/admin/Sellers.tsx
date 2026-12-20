@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Check, X, PauseCircle, PlayCircle, MessageCircle, Store } from "lucide-react";
+import { Check, X, PauseCircle, PlayCircle, MessageCircle, Store, BadgeCheck } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { Avatar, Badge, Button, Card, Confirm, Field, PageHeader, Panel, SearchBox, Table, Tabs, Toolbar } from "./ui";
 import { ago, k, useDebounced, waLink, when } from "./format";
@@ -27,6 +27,7 @@ export default function Sellers() {
     onSuccess: (_r, v) => { toast.success({ approve: "Seller approved", reject: "Application rejected", suspend: "Seller suspended", reinstate: "Seller reinstated" }[v.decision]); setDecision(null); utils.admin.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
+  const trust = trpc.admin.setSellerTrust.useMutation({ onSuccess: (r) => { toast.success(r.trusted ? "Seller is now trusted" : "Trusted status removed"); utils.admin.invalidate(); }, onError: (e) => toast.error(e.message) });
   const open = data?.find((s) => s.id === openId);
   const actions = (s: { id: string; status: string }, size: "sm" | "md" = "sm") => <>
     {s.status === "pending" && <><Button size={size} tone="success" icon={Check} onClick={() => setDecision({ userId: s.id, d: "approve" })}>Approve</Button><Button size={size} icon={X} onClick={() => setDecision({ userId: s.id, d: "reject" })}>Reject</Button></>}
@@ -47,10 +48,10 @@ export default function Sellers() {
           <tr key={s.id} onClick={() => setOpenId(s.id)} className="cursor-pointer hover:bg-stone-50/80">
             <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={s.businessName || s.name} /><div className="min-w-0"><p className="truncate font-medium text-stone-900">{s.businessName || s.name || "Unnamed"}</p><p className="truncate text-xs text-stone-500">{s.businessType || "—"} · applied {ago(s.appliedAt || s.createdAt)}</p></div></div></td>
             <td className="px-4 py-3"><p className="text-stone-700">{s.name}</p><p className="text-xs text-stone-500">{s.phone || s.email}</p></td>
-            <td className="px-4 py-3 text-stone-600">{s.city || "—"}</td>
+            <td className="px-4 py-3 text-stone-600">{[s.area, s.city].filter(Boolean).join(", ") || "—"}</td>
             <td className="px-4 py-3 tabular-nums text-stone-700">{s.products}</td>
             <td className="px-4 py-3 tabular-nums text-stone-700">{k(s.sales)}</td>
-            <td className="px-4 py-3"><Badge status={s.status} /></td>
+            <td className="px-4 py-3"><div className="flex flex-wrap gap-1"><Badge status={s.status} />{s.trusted && <Badge status="live" label="Trusted" />}{s.pilotCohort && <Badge status="processing" label="Pilot" />}</div></td>
             <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-end gap-1.5">{actions(s)}</div></td>
           </tr>
         ))}
@@ -61,13 +62,13 @@ export default function Sellers() {
         {open && (
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3">
-              {[["Products", open.products], ["Live", open.liveProducts], ["Orders", open.orders]].map(([l, v]) => <div key={l as string} className="rounded-xl border border-stone-200 p-3"><p className="text-[11px] uppercase tracking-wider text-stone-400">{l}</p><p className="mt-1 text-lg font-semibold tabular-nums">{v}</p></div>)}
+              {[["Products", open.products], ["Live", open.liveProducts], ["Waiting", open.pendingProducts]].map(([l, v]) => <div key={l as string} className="rounded-xl border border-stone-200 p-3"><p className="text-[11px] uppercase tracking-wider text-stone-400">{l}</p><p className="mt-1 text-lg font-semibold tabular-nums">{v}</p></div>)}
             </div>
             <Card title="Business">
               <dl className="divide-y divide-stone-100">
                 <Field label="About">{open.businessDescription}</Field>
                 <Field label="Sales">{k(open.sales)}</Field>
-                <Field label="Address">{[open.address, open.city].filter(Boolean).join(", ")}</Field>
+                <Field label="Address">{[open.address, open.area, open.city].filter(Boolean).join(", ")}</Field>
               </dl>
             </Card>
             <Card title="Contact">
@@ -78,6 +79,14 @@ export default function Sellers() {
               </dl>
               {waLink(open.phone) && <a href={waLink(open.phone)!} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"><MessageCircle className="h-3.5 w-3.5" /> Message on WhatsApp</a>}
             </Card>
+            {open.status === "approved" && <Card title="Product approval">
+              <dl className="divide-y divide-stone-100">
+                <Field label="Status">{open.trusted ? "Trusted: new products go live by themselves" : `Not trusted yet: ${open.approvedByPeza} of 3 approved`}</Field>
+                {open.pilotCohort && <Field label="Free pilot">{open.pilotEndsAt ? `Until ${when(open.pilotEndsAt)}` : "Yes"}</Field>}
+                <Field label="Signed up with">{open.signupMethod === "phone" ? "Phone code" : "Email"}</Field>
+              </dl>
+              <div className="mt-3"><Button size="sm" tone={open.trusted ? undefined : "success"} icon={BadgeCheck} onClick={() => trust.mutate({ userId: open.id, trusted: !open.trusted })}>{open.trusted ? "Remove trusted status" : "Make trusted"}</Button></div>
+            </Card>}
             <Card title="Review">
               <dl className="divide-y divide-stone-100">
                 <Field label="Applied">{when(open.appliedAt)}</Field>

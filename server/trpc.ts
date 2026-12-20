@@ -3,6 +3,7 @@ import superjson from "superjson";
 import { createClient } from "@supabase/supabase-js";
 import { db, schema } from "../db/index.js";
 import { eq } from "drizzle-orm";
+import { isPhoneEmail } from "./lib/sellerAuth.js";
 
 const supabaseUrl = process.env.SUPABASE_URL || "https://placeholder.supabase.co";
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "preview-placeholder-service-role-key";
@@ -32,7 +33,7 @@ if (isPreviewMode) {
 }
 
 // Admin client used only on the server to verify user JWTs.
-const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
@@ -103,14 +104,18 @@ export async function createContext(req: Request) {
         if (existing) {
           user = existing;
         } else {
+          // Sellers who signed up by phone have a placeholder address that must never be shown or mailed.
+          const byPhone = isPhoneEmail(data.user.email) || data.user.user_metadata?.signup_method === "phone";
           const [created] = await db
             .insert(schema.profiles)
             .values({
               id: data.user.id,
-              email: data.user.email ?? null,
+              email: byPhone ? null : data.user.email ?? null,
+              phone: byPhone ? ((data.user.user_metadata?.phone as string | undefined) ?? null) : null,
+              signupMethod: byPhone ? "phone" : "email",
               name:
                 (data.user.user_metadata?.name as string | undefined) ??
-                data.user.email?.split("@")[0] ??
+                (byPhone ? "New seller" : data.user.email?.split("@")[0]) ??
                 "New User",
             })
             .returning();

@@ -5,7 +5,8 @@ import { router, protectedProcedure, invalidateProfileCache } from "../trpc.js";
 import { schema } from "../../db/index.js";
 import { dispatchNow } from "../lib/outbox.js";
 import { rows } from "../lib/sql.js";
-import { SELLER_DECISIONS, SELLER_STATUSES, sellerDecisionAllowed, type SellerDecision } from "../lib/catalog.js";
+import { SELLER_DECISIONS, SELLER_STATUSES, sellerDecisionAllowed, type SellerDecision, PRODUCT_DECISIONS, productDecisionAllowed, type ProductDecision, PILOT_COHORT, PILOT_SLOTS, PILOT_MONTHS } from "../lib/catalog.js";
+import { MODERATOR_ON } from "../lib/moderation.js";
 
 /** Signed-in admins only. */
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
@@ -46,6 +47,7 @@ export const adminRouter = router({
         (select count(*)::int from rider_locations where is_online and updated_at > now() - interval '15 minutes') as "ridersOnline",
         (select count(*)::int from products) as "productsTotal",
         (select count(*)::int from products where not is_active) as "productsHidden",
+        (select count(*)::int from products where status = 'pending' and vendor_id is not null) as "productsPending",
         (select count(*)::int from products where stock <= 5) as "productsLow",
         (select count(*)::int from notification_outbox where status in ('failed','dead')) as "messagesFailed"`);
     const series = await rows<{ day: string; revenue: number; orders: number }>(ctx.db, sql`
@@ -68,11 +70,13 @@ export const adminRouter = router({
   sellers: adminProcedure.input(z.object({ status: z.enum([...SELLER_STATUSES, "all"]).default("all"), search: z.string().trim().max(100).optional() })).query(async ({ ctx, input }) => {
     const status = input.status === "all" ? sql`` : sql`and p.seller_status = ${input.status}`;
     const search = input.search ? sql`and (p.name ilike ${like(input.search)} or p.business_name ilike ${like(input.search)} or p.phone ilike ${like(input.search)} or p.email ilike ${like(input.search)})` : sql``;
-    return rows<{ id: string; name: string | null; email: string | null; phone: string | null; businessName: string | null; businessType: string | null; businessDescription: string | null; city: string | null; address: string | null; status: string; appliedAt: Date | null; reviewedAt: Date | null; reviewNote: string | null; createdAt: Date; products: number; liveProducts: number; sales: number; orders: number }>(ctx.db, sql`
-      select p.id, p.name, p.email, p.phone, p.business_name as "businessName", p.business_type as "businessType", p.business_description as "businessDescription", p.city, p.address,
+    return rows<{ id: string; name: string | null; email: string | null; phone: string | null; businessName: string | null; businessType: string | null; businessDescription: string | null; city: string | null; address: string | null; status: string; appliedAt: Date | null; reviewedAt: Date | null; reviewNote: string | null; createdAt: Date; products: number; liveProducts: number; sales: number; orders: number; area: string | null; signupMethod: string | null; trusted: boolean; pilotCohort: string | null; pilotEndsAt: Date | null; pendingProducts: number; approvedByPeza: number }>(ctx.db, sql`
+      select p.id, p.name, p.email, p.phone, p.seller_area as "area", p.signup_method as "signupMethod", p.trusted_seller as "trusted", p.pilot_cohort as "pilotCohort", p.pilot_ends_at as "pilotEndsAt",
+        (select count(*)::int from products pr where pr.vendor_id = p.id and pr.status = 'pending') as "pendingProducts",
+        (select count(*)::int from products pr where pr.vendor_id = p.id and pr.status = 'approved' and pr.reviewed_by is not null) as "approvedByPeza", p.business_name as "businessName", p.business_type as "businessType", p.business_description as "businessDescription", p.city, p.address,
         p.seller_status as "status", p.seller_applied_at as "appliedAt", p.seller_reviewed_at as "reviewedAt", p.seller_review_note as "reviewNote", p.created_at as "createdAt",
         (select count(*)::int from products pr where pr.vendor_id = p.id) as "products",
-        (select count(*)::int from products pr where pr.vendor_id = p.id and pr.is_active) as "liveProducts",
+        (select count(*)::int from products pr where pr.vendor_id = p.id and pr.is_active and pr.status = 'approved' and not pr.seller_hidden) as "liveProducts",
         (select coalesce(sum(oi.total),0)::float8 from order_items oi join products pr on pr.id = oi.product_id join orders o on o.id = oi.order_id where pr.vendor_id = p.id and o.status in ${SALES}) as "sales",
         (select count(distinct oi.order_id)::int from order_items oi join products pr on pr.id = oi.product_id where pr.vendor_id = p.id) as "orders"
       from profiles p where p.seller_status is not null ${status} ${search}
@@ -92,10 +96,79 @@ export const adminRouter = router({
         reject: ["Seller application update", `Your PEZA seller application was not approved.${input.note ? ` ${input.note}` : ""}`],
         suspend: ["Seller account suspended", `Your PEZA seller account is suspended and your products are hidden.${input.note ? ` ${input.note}` : ""} Contact PEZA support.`],
       }[input.decision];
-      await tx.insert(schema.notifications).values({ userId: input.userId, type: "seller", title: notice[0], message: notice[1] });
-      await audit(tx, ctx.user.id, `seller.${input.decision}`, "profile", input.userId, { from: seller.status, to: rule.to, note: input.note || null });
+      // The first PILOT_SLOTS approved Lusaka sellers get the free pilot. The lock makes two approvals at the
+      // same moment take turns, so the 51st can never slip in.
+      let pilot = false;
+      if (input.decision === "approve") {
+        await tx.execute(sql`select pg_advisory_xact_lock(7001)`);
+        const tagged = await rows<{ id: string }>(tx, sql`update profiles set pilot_cohort = ${PILOT_COHORT}, pilot_started_at = now(), pilot_ends_at = now() + ${`${PILOT_MONTHS} months`}::interval
+          where id = ${input.userId} and pilot_cohort is null and role <> 'admin' and lower(coalesce(city, '')) = 'lusaka'
+            and (select count(*) from profiles where pilot_cohort = ${PILOT_COHORT}) < ${PILOT_SLOTS} returning id`);
+        pilot = tagged.length > 0;
+      }
+      const message = pilot ? `${notice[1]} You are in the free ${PILOT_MONTHS}-month pilot for Lusaka sellers.` : notice[1];
+      await tx.insert(schema.notifications).values({ userId: input.userId, type: "seller", title: notice[0], message });
+      await audit(tx, ctx.user.id, `seller.${input.decision}`, "profile", input.userId, { from: seller.status, to: rule.to, note: input.note || null, role, pilot });
       invalidateProfileCache(input.userId);
-      return { status: rule.to };
+      return { status: rule.to, pilot };
+    });
+  }),
+
+  /** Remove or give back "trusted" status. Removing it sends the seller's NEW products to review again; live ones stay live until hidden. */
+  setSellerTrust: adminProcedure.input(z.object({ userId: z.string().uuid(), trusted: z.boolean(), note: z.string().trim().max(500).optional() })).mutation(async ({ ctx, input }) => {
+    return ctx.db.transaction(async (tx) => {
+      const [seller] = await rows<{ status: string | null; trusted: boolean }>(tx, sql`select seller_status as "status", trusted_seller as "trusted" from profiles where id = ${input.userId} for update`);
+      if (!seller) throw new TRPCError({ code: "NOT_FOUND", message: "Seller not found" });
+      if (input.trusted && seller.status !== "approved") throw new TRPCError({ code: "CONFLICT", message: "Only an approved seller can be trusted" });
+      if (seller.trusted === input.trusted) return { trusted: input.trusted };
+      if (input.trusted) await tx.execute(sql`update profiles set trusted_seller = true, trusted_at = now(), trust_revoked_at = null where id = ${input.userId}`);
+      else await tx.execute(sql`update profiles set trusted_seller = false, trust_revoked_at = now() where id = ${input.userId}`);
+      await tx.insert(schema.notifications).values({ userId: input.userId, type: "seller", title: input.trusted ? "You are now a trusted seller" : "Your new products need approval again", message: input.trusted ? "New products you add now go live straight away." : `New products you add will be checked by PEZA before they go live.${input.note ? ` ${input.note}` : ""}` });
+      await audit(tx, ctx.user.id, input.trusted ? "seller.trusted" : "seller.trustRemoved", "profile", input.userId, { note: input.note || null });
+      invalidateProfileCache(input.userId);
+      return { trusted: input.trusted };
+    });
+  }),
+
+  // ── Product approval ───────────────────────────────────────────────────────
+  reviewProduct: adminProcedure.input(z.object({ id: z.number().int(), decision: z.enum(Object.keys(PRODUCT_DECISIONS) as [ProductDecision, ...ProductDecision[]]), note: z.string().trim().max(500).optional() })).mutation(async ({ ctx, input }) => {
+    if (input.decision === "reject" && !input.note) throw new TRPCError({ code: "BAD_REQUEST", message: "Give the seller a reason" });
+    return ctx.db.transaction(async (tx) => {
+      await tx.execute(MODERATOR_ON);
+      const [p] = await rows<{ name: string; status: string; vendorId: string | null }>(tx, sql`select name, status, vendor_id as "vendorId" from products where id = ${input.id} for update`);
+      if (!p) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
+      if (!p.vendorId) throw new TRPCError({ code: "BAD_REQUEST", message: "PEZA's own stock isn't reviewed here" });
+      if (!productDecisionAllowed(input.decision, p.status)) throw new TRPCError({ code: "CONFLICT", message: `Can't ${input.decision} a product that is ${p.status}` });
+      const to = PRODUCT_DECISIONS[input.decision].to;
+      const [before] = await rows<{ trusted: boolean }>(tx, sql`select trusted_seller as trusted from profiles where id = ${p.vendorId}`);
+      await tx.execute(sql`update products set status = ${to}, reviewed_by = ${ctx.user.id}, reviewed_at = now(), review_note = ${input.note || null} where id = ${input.id}`);
+      const [after] = await rows<{ trusted: boolean }>(tx, sql`select trusted_seller as trusted from profiles where id = ${p.vendorId}`);
+      const nowTrusted = !before?.trusted && !!after?.trusted;
+      await tx.insert(schema.notifications).values({ userId: p.vendorId, type: "product",
+        title: input.decision === "approve" ? "Product approved" : "Product not approved",
+        message: input.decision === "approve" ? `"${p.name}" is live on PEZA.${nowTrusted ? " You are now a trusted seller: your new products go live straight away." : ""}` : `"${p.name}" was not approved. ${input.note} Edit it and it will be checked again.` });
+      await audit(tx, ctx.user.id, `product.${input.decision}`, "product", String(input.id), { from: p.status, to, note: input.note || null, nowTrusted });
+      return { status: to, nowTrusted };
+    });
+  }),
+  /** Products that went live by themselves because their seller is trusted, newest first. */
+  autoPublished: adminProcedure.input(z.object({ days: z.number().int().min(1).max(90).default(30) }).optional()).query(async ({ ctx, input }) => {
+    return rows<{ id: number; name: string; image: string; price: number; stock: number; isActive: boolean; sellerHidden: boolean; publishedAt: Date; sellerId: string; seller: string; trusted: boolean }>(ctx.db, sql`
+      select pr.id, pr.name, pr.image, pr.price::float8 as "price", pr.stock, pr.is_active as "isActive", pr.seller_hidden as "sellerHidden", pr.auto_published_at as "publishedAt",
+        s.id as "sellerId", coalesce(nullif(s.business_name, ''), s.name, pr.vendor) as "seller", s.trusted_seller as "trusted"
+      from products pr join profiles s on s.id = pr.vendor_id
+      where pr.auto_published and pr.auto_published_at >= now() - ${`${input?.days ?? 30} days`}::interval
+      order by pr.auto_published_at desc limit 200`);
+  }),
+  /** Take any product off the shop. The seller can't put it back; show it again from the Products page. */
+  unpublishProduct: adminProcedure.input(z.object({ id: z.number().int(), note: z.string().trim().max(500).optional() })).mutation(async ({ ctx, input }) => {
+    return ctx.db.transaction(async (tx) => {
+      await tx.execute(MODERATOR_ON);
+      const [p] = await rows<{ name: string; vendorId: string | null }>(tx, sql`update products set is_active = false where id = ${input.id} returning name, vendor_id as "vendorId"`);
+      if (!p) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
+      if (p.vendorId) await tx.insert(schema.notifications).values({ userId: p.vendorId, type: "product", title: "Product taken off the shop", message: `PEZA took "${p.name}" off the shop.${input.note ? ` ${input.note}` : ""}` });
+      await audit(tx, ctx.user.id, "product.unpublish", "product", String(input.id), { note: input.note || null });
+      return { success: true };
     });
   }),
 
@@ -175,16 +248,16 @@ export const adminRouter = router({
   }),
 
   // ── Products ───────────────────────────────────────────────────────────────
-  products: adminProcedure.input(z.object({ filter: z.enum(["all", "live", "hidden", "low", "seller-blocked"]).default("all"), search: z.string().trim().max(100).optional(), ...page })).query(async ({ ctx, input }) => {
-    const filter = { all: sql``, live: sql`and pr.is_active and (pr.vendor_id is null or s.seller_status = 'approved')`, hidden: sql`and not pr.is_active`, low: sql`and pr.stock <= 5`, "seller-blocked": sql`and pr.vendor_id is not null and coalesce(s.seller_status, '') <> 'approved'` }[input.filter];
+  products: adminProcedure.input(z.object({ filter: z.enum(["all", "pending", "live", "hidden", "low", "seller-blocked", "rejected"]).default("all"), search: z.string().trim().max(100).optional(), ...page })).query(async ({ ctx, input }) => {
+    const filter = { all: sql``, pending: sql`and pr.status = 'pending'`, rejected: sql`and pr.status = 'rejected'`, live: sql`and pr.is_active and pr.status = 'approved' and not pr.seller_hidden and (pr.vendor_id is null or s.seller_status = 'approved')`, hidden: sql`and not pr.is_active`, low: sql`and pr.stock <= 5`, "seller-blocked": sql`and pr.vendor_id is not null and coalesce(s.seller_status, '') <> 'approved'` }[input.filter];
     const search = input.search ? sql`and (pr.name ilike ${like(input.search)} or pr.vendor ilike ${like(input.search)} or s.business_name ilike ${like(input.search)})` : sql``;
-    const list = await rows<{ id: number; name: string; image: string; price: number; comparePrice: number | null; stock: number; category: string | null; isActive: boolean; featured: boolean; isDeal: boolean; seller: string; sellerStatus: string | null; ownStock: boolean; createdAt: Date; sold: number; totalCount: number }>(ctx.db, sql`
+    const list = await rows<{ id: number; name: string; image: string; price: number; comparePrice: number | null; stock: number; category: string | null; isActive: boolean; featured: boolean; isDeal: boolean; seller: string; sellerStatus: string | null; ownStock: boolean; createdAt: Date; sold: number; totalCount: number; status: string; sellerHidden: boolean; autoPublished: boolean; reviewNote: string | null; submittedAt: Date | null; sellerId: string | null; trusted: boolean | null }>(ctx.db, sql`
       select pr.id, pr.name, pr.image, pr.price::float8 as "price", pr.compare_price::float8 as "comparePrice", pr.stock, pr.category_slug as "category", pr.is_active as "isActive", pr.featured, pr.is_deal as "isDeal",
-        coalesce(nullif(s.business_name, ''), s.name, pr.vendor) as "seller", s.seller_status as "sellerStatus", pr.vendor_id is null as "ownStock", pr.created_at as "createdAt",
+        coalesce(nullif(s.business_name, ''), s.name, pr.vendor) as "seller", s.seller_status as "sellerStatus", pr.vendor_id is null as "ownStock", pr.created_at as "createdAt", pr.status, pr.seller_hidden as "sellerHidden", pr.auto_published as "autoPublished", pr.review_note as "reviewNote", pr.submitted_at as "submittedAt", s.id as "sellerId", s.trusted_seller as "trusted",
         (select coalesce(sum(oi.quantity),0)::int from order_items oi where oi.product_id = pr.id) as "sold",
         count(*) over()::int as "totalCount"
       from products pr left join profiles s on s.id = pr.vendor_id
-      where true ${filter} ${search} order by pr.created_at desc, pr.id desc limit ${input.limit} offset ${input.offset}`);
+      where true ${filter} ${search} order by (pr.status = 'pending') desc, pr.created_at desc, pr.id desc limit ${input.limit} offset ${input.offset}`);
     return { products: list, total: list[0]?.totalCount ?? 0 };
   }),
   updateProduct: adminProcedure.input(z.object({ id: z.number().int(), isActive: z.boolean().optional(), featured: z.boolean().optional(), isDeal: z.boolean().optional(), stock: z.number().int().min(0).max(100000).optional() })).mutation(async ({ ctx, input }) => {
@@ -196,9 +269,13 @@ export const adminRouter = router({
       changes.isDeal !== undefined ? sql`is_deal = ${changes.isDeal}` : null,
       changes.stock !== undefined ? sql`stock = ${changes.stock}` : null,
     ].filter((s): s is SQL => s !== null);
-    const [updated] = await rows<{ id: number }>(ctx.db, sql`update products set ${sql.join(sets, sql`, `)} where id = ${id} returning id`);
-    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
-    await audit(ctx.db, ctx.user.id, "product.updated", "product", String(id), changes);
+    // Moderator mode: without it the database guard would undo an admin showing or featuring a seller's product.
+    await ctx.db.transaction(async (tx) => {
+      await tx.execute(MODERATOR_ON);
+      const [updated] = await rows<{ id: number }>(tx, sql`update products set ${sql.join(sets, sql`, `)} where id = ${id} returning id`);
+      if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
+      await audit(tx, ctx.user.id, "product.updated", "product", String(id), changes);
+    });
     return { success: true };
   }),
 
@@ -251,12 +328,13 @@ export const adminRouter = router({
 
   /** Counts for the sidebar badges. */
   badges: adminProcedure.query(async ({ ctx }) => {
-    const [b] = await rows<{ sellers: number; riders: number; orders: number; messages: number; stories: number }>(ctx.db, sql`
+    const [b] = await rows<{ sellers: number; riders: number; orders: number; messages: number; stories: number; products: number }>(ctx.db, sql`
       select (select count(*)::int from profiles where seller_status = 'pending') as "sellers",
         (select count(*)::int from rider_applications where status = 'pending') as "riders",
         (select count(*)::int from orders where status in ('pending','paid','processing')) as "orders",
         (select count(*)::int from notification_outbox where status in ('failed','dead')) as "messages",
-        (select count(*)::int from stories where status = 'pending') as "stories"`);
+        (select count(*)::int from stories where status = 'pending') as "stories",
+        (select count(*)::int from products where status = 'pending' and vendor_id is not null) as "products"`);
     return b;
   }),
 });

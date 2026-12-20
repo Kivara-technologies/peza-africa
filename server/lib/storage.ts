@@ -156,3 +156,8 @@ export async function dealMediaUrls(paths: string[]): Promise<Record<string, str
   }
   return out;
 }
+
+/** A seller's product photo (same public bucket and checks as story images, under products/<seller>). */
+export function uploadSellerProductImage(sellerId: string, dataUrl: string): Promise<string> {
+  return uploadStoryImage(`products/${sellerId}`, dataUrl);
+}

@@ -97,6 +97,6 @@ export async function social(db: Db, days: number) {
     select distinct on (platform) platform, catalog_id as "catalogId", name, product_count as "productCount", detail, error,
       to_char(checked_at at time zone 'Africa/Lusaka', 'YYYY-MM-DD HH24:MI') as at from social_catalog_status order by platform, checked_at desc`);
   const [shop] = await rows<{ live: number; withPhoto: number }>(db, sql`
-    select count(*)::int as live, count(real_photo)::int as "withPhoto" from products where is_active and coalesce(slug,'') not like 'demo-%'`);
+    select count(*)::int as live, count(real_photo)::int as "withPhoto" from products where is_active and status = 'approved' and not seller_hidden and coalesce(slug,'') not like 'demo-%'`);
   return { installed: true as const, profiles, insights, referrals, catalogs, shop };
 }
