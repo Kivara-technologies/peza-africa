@@ -86,3 +86,12 @@ describe("PEZA Opportunities pages", () => {
     expect(page.title).toContain("Shop Assistant at Kitwe Traders");
   });
 });
+
+describe("seller sign-up page", () => {
+  it("/sell is a real indexable page, not a 404", () => {
+    const p = staticPage("sell");
+    expect(p.status).toBe(200);
+    expect(p.noindex).toBeFalsy();
+    expect(p.title).toMatch(/Sell on Peza/);
+  });
+});
