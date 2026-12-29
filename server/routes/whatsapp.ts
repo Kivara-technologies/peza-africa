@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, schema } from "../../db/index.js";
-import { getProvider, createInfobipProvider } from "../lib/whatsapp.js";
+import { createMetaProvider, createInfobipProvider, type WhatsAppProvider } from "../lib/whatsapp.js";
 import { normalizeZambianPhone, maskPhone } from "../lib/phone.js";
 import { handleMessage, replyText } from "../bot/engine.js";
 import { dbStore, loadSession, saveSession, ensureWhatsAppProfile } from "../bot/store.js";
@@ -20,6 +20,13 @@ const messageSchema = z.object({
   from: z.string().min(5),
   type: z.string(),
   text: z.object({ body: z.string() }).optional(),
+  interactive: z
+    .object({
+      button_reply: z.object({ id: z.string() }).passthrough().optional(),
+      list_reply: z.object({ id: z.string() }).passthrough().optional(),
+    })
+    .passthrough()
+    .optional(),
 });
 const webhookSchema = z.object({
   object: z.string(),
@@ -61,12 +68,15 @@ whatsappRoutes.post("/", async (c) => {
   const parsed = webhookSchema.safeParse(json);
   if (!parsed.success) return c.json({ error: "Unexpected payload" }, 400);
 
-  const provider = getProvider();
+  // Always answer through Meta here, even while WHATSAPP_PROVIDER still points outbound alerts at Infobip.
+  const provider = createMetaProvider();
   for (const entry of parsed.data.entry) {
     for (const change of entry.changes) {
       for (const message of change.value.messages ?? []) {
         try {
-          await processInbound(message, provider);
+          // A tapped button or list row carries the command in its id.
+          const tapped = message.interactive?.button_reply?.id ?? message.interactive?.list_reply?.id;
+          await processInbound(tapped ? { ...message, type: "text", text: { body: tapped } } : message, provider);
         } catch (e) {
           // Never let one bad message turn into a 500 (Meta would retry the whole batch).
           console.error(`[whatsapp] failed to process message from ${maskPhone(message.from)}:`, e instanceof Error ? e.message : e);
@@ -126,7 +136,7 @@ whatsappRoutes.post("/infobip", async (c) => {
   return c.json({ ok: true });
 });
 
-async function processInbound(message: z.infer<typeof messageSchema>, provider: ReturnType<typeof getProvider>) {
+async function processInbound(message: z.infer<typeof messageSchema>, provider: WhatsAppProvider) {
   const phone = normalizeZambianPhone(message.from.startsWith("+") ? message.from : `+${message.from}`) ?? `+${message.from.replace(/\D/g, "")}`;
 
   // Idempotency: a wamid we have already stored is a duplicate delivery.
