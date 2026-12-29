@@ -285,10 +285,12 @@ export const isAutoReply = (text: string): boolean => AUTO_REPLY.test(text.trim(
 
 const PAY_QUESTION = /\b(?:pay(?:ment|ing)?|deposit|cash on delivery|cod)\b/;
 const DELIVERY_QUESTION = /\b(?:deliver(?:y|ed|ing)?|do you send|send to|transport)\b/;
+const PICKUP_QUESTION = /\b(?:collect(?:ion|ing)?|pick(?:ing)?[ -]?(?:it )?up|come (?:and )?(?:see|get))\b/;
 const HUMAN_QUESTION = /\b(?:where are you|your (?:address|location)|located|branch|photos?|pictures?|pics|call me|speak to|talk to|human|agent)\b/;
 
-export const PAYMENT_ANSWER = `💵 *How payment works*\nIn Lusaka, items we have in hand are paid when they arrive, after you have seen them.\nFor special orders and places outside Lusaka, a person from Peza confirms the delivery cost and payment terms first.\n\nPlease do not send money until Peza has confirmed your order. We never ask for your PIN.`;
-const DELIVERY_ANSWER = `🚚 *Delivery*\nTell us your town and area and the item you want. A person from Peza will confirm the delivery cost and how many days it takes.`;
+export const PAYMENT_ANSWER = `💵 *How payment works*\nIn Lusaka, items we have in hand are paid when they arrive, after you have seen them.\nFor some items you can collect and pay at a shop we direct you to.\nFor special orders and places outside Lusaka, a person from Peza confirms the delivery cost and payment terms first.\n\nPlease do not send money until Peza has confirmed your order. We never ask for your PIN.`;
+const DELIVERY_ANSWER = `🚚 *Delivery*\nTell us your town and area and the item you want. A person from Peza will confirm the delivery cost and how many days it takes.\nSome items can also be collected from a shop.`;
+export const PICKUP_ANSWER = `🏬 *Collect from a shop*\nSome items can be collected and paid for at a shop we direct you to. Tell us the item you want. A person from Peza will confirm if it can be collected, which shop, and that it is there.\n\nPlease wait for that confirmation before you travel.`;
 const HANDOFF_ANSWER = `🙋 I have passed this to a person at Peza. They will reply here.\n\nReply *MENU* to keep browsing.`;
 
 async function showShopItem(s: Session, store: BotStore, id: number): Promise<Reply> {
@@ -350,7 +352,7 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
   }
 
   if (!["address", "contact", "confirm"].includes(s.state)) {
-    const answer = PAY_QUESTION.test(msg) ? PAYMENT_ANSWER : DELIVERY_QUESTION.test(msg) ? DELIVERY_ANSWER : HUMAN_QUESTION.test(msg) ? HANDOFF_ANSWER : undefined;
+    const answer = PICKUP_QUESTION.test(msg) ? PICKUP_ANSWER : PAY_QUESTION.test(msg) ? PAYMENT_ANSWER : DELIVERY_QUESTION.test(msg) ? DELIVERY_ANSWER : HUMAN_QUESTION.test(msg) ? HANDOFF_ANSWER : undefined;
     if (answer) { s.needsHuman = true; return answer; }
   }
 

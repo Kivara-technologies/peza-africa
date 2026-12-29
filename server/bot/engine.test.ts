@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isAutoReply, PAYMENT_ANSWER, handleMessage as handleRich, replyText, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
+import { isAutoReply, PAYMENT_ANSWER, PICKUP_ANSWER, handleMessage as handleRich, replyText, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
 import type { AiProvider } from "../lib/ai.js";
 
 const handleMessage = async (...a: Parameters<typeof handleRich>) => replyText(await handleRich(...a));
@@ -251,6 +251,14 @@ describe("buyer questions", () => {
     const session = s();
     expect(await handleMessage(session, "Waiting for the photos", fakeStore())).toMatch(/person at Peza/);
     expect(session.needsHuman).toBe(true);
+  });
+
+  it("offers collection for some items only, and asks the buyer to wait for confirmation", async () => {
+    for (const m of ["Can I collect it myself?", "I will pick it up", "Can I come and see it"]) {
+      const session = s();
+      expect(await handleMessage(session, m, fakeStore())).toBe(PICKUP_ANSWER);
+      expect(session.needsHuman).toBe(true);
+    }
   });
 
   it("flags a failed search for a person, but not a successful one", async () => {
