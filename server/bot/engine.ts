@@ -318,7 +318,7 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
   if (!["address", "contact", "confirm"].includes(s.state)) {
     const rest = afterGreeting(msg);
     if (rest === "") { s.state = "menu"; return WELCOME; }
-    if (rest) return showSearch(s, store, rest, ai, GREETING_NOT_FOUND);
+    if (rest) { s.state = "menu"; return showSearch(s, store, rest, ai, GREETING_NOT_FOUND); }
   }
 
   // ── state handlers ──
