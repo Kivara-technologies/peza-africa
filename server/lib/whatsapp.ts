@@ -92,6 +92,21 @@ export function createMetaProvider(env: NodeJS.ProcessEnv = process.env): WhatsA
     name: "meta",
     isConfigured: () => Boolean(phoneId && token),
     sendText: (to, text) => send({ to: toWhatsAppId(to), type: "text", text: { body: text.slice(0, 4000) } }),
+    sendRich: (to, r) => {
+      const interactive = r.list
+        ? {
+            type: "list",
+            body: { text: r.body.slice(0, 1024) },
+            action: { button: r.list.button.slice(0, 20), sections: [{ rows: r.list.rows.slice(0, 10) }] },
+          }
+        : {
+            type: "button",
+            ...(r.image ? { header: { type: "image", image: { link: r.image } } } : {}),
+            body: { text: r.body.slice(0, 1024) },
+            action: { buttons: (r.buttons ?? []).slice(0, 3).map((b) => ({ type: "reply", reply: b })) },
+          };
+      return send({ to: toWhatsAppId(to), type: "interactive", interactive });
+    },
     sendTemplate: (to, name, params, lang = "en") =>
       send({
         to: toWhatsAppId(to),

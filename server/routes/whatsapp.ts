@@ -20,6 +20,13 @@ const messageSchema = z.object({
   from: z.string().min(5),
   type: z.string(),
   text: z.object({ body: z.string() }).optional(),
+  interactive: z
+    .object({
+      button_reply: z.object({ id: z.string() }).passthrough().optional(),
+      list_reply: z.object({ id: z.string() }).passthrough().optional(),
+    })
+    .passthrough()
+    .optional(),
 });
 const webhookSchema = z.object({
   object: z.string(),
@@ -66,7 +73,9 @@ whatsappRoutes.post("/", async (c) => {
     for (const change of entry.changes) {
       for (const message of change.value.messages ?? []) {
         try {
-          await processInbound(message, provider);
+          // A tapped button or list row carries the command in its id.
+          const tapped = message.interactive?.button_reply?.id ?? message.interactive?.list_reply?.id;
+          await processInbound(tapped ? { ...message, type: "text", text: { body: tapped } } : message, provider);
         } catch (e) {
           // Never let one bad message turn into a 500 (Meta would retry the whole batch).
           console.error(`[whatsapp] failed to process message from ${maskPhone(message.from)}:`, e instanceof Error ? e.message : e);

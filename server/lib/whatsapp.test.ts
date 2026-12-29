@@ -57,3 +57,23 @@ describe("providers", () => {
     expect(await p.sendText("+260977123456", "x")).toMatchObject({ ok: false, permanent: false });
   });
 });
+
+describe("Meta interactive replies", () => {
+  const env = { META_WA_PHONE_NUMBER_ID: "123", META_WA_ACCESS_TOKEN: "tok" } as unknown as NodeJS.ProcessEnv;
+  const ok = () => new Response(JSON.stringify({ messages: [{ id: "wamid.Y" }] }), { status: 200 });
+
+  it("sends reply buttons", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok());
+    await createMetaProvider(env).sendRich!("+260977123456", { text: "t", body: "Hi", buttons: [{ id: "shop", title: "Shop" }] });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]!.body));
+    expect(body.interactive.type).toBe("button");
+    expect(body.interactive.action.buttons).toEqual([{ type: "reply", reply: { id: "shop", title: "Shop" } }]);
+  });
+  it("sends a list", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok());
+    await createMetaProvider(env).sendRich!("+260977123456", { text: "t", body: "Hi", list: { button: "Open", rows: [{ id: "a", title: "A" }] } });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]!.body));
+    expect(body.interactive.type).toBe("list");
+    expect(body.interactive.action.sections[0].rows).toHaveLength(1);
+  });
+});
