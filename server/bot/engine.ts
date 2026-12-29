@@ -52,6 +52,21 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 const GREETINGS = new Set(["hi", "hello", "hey", "start", "home", "mwabonwa", "bwanji", "muli bwanji", "mulishani", "hie"]);
+/** Opening words that make a message a greeting, even with more after them ("Hello Chisomo"). */
+const GREETING_START = /^(?:(?:muli ?bwanji|mulishani|mwabonwa|bwanji|good (?:morning|afternoon|evening|day)|hello|hallo|helo|hie|hey|hi)(?![a-z0-9])[\s,.!?-]*)+/;
+/** Small talk and lead-ins that are not product words. */
+const SMALL_TALK = /(?<![a-z0-9])(?:how are (?:you|u)(?: doing)?|how is it going|hope (?:you are|you're) (?:well|fine|ok|okay)|i hope you(?: are|'re)? (?:well|fine)|good (?:morning|afternoon|evening|day)|chisomo|peza(?: africa)?|sir|madam|boss|there|team|guys|my friend|please|pls|do you have|do you sell|have you got|i want|i need|i am looking for|i'm looking for|looking for)(?![a-z0-9])/g;
+
+/** null when the message is not a greeting; otherwise what is left to search for ("" for a plain hello). */
+export function afterGreeting(msg: string): string | null {
+  const start = GREETING_START.exec(msg);
+  if (!start) return null;
+  const rest = msg.slice(start[0].length).replace(SMALL_TALK, " ");
+  return rest.replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+const GREETING_NOT_FOUND = `Muli bwanji? 👋 Welcome to Peza.\n\nType the name of the item you want (e.g. *rice*), or reply *1* to browse categories.${FOOTER}`;
+
 const ACKS = new Set(["ok", "okay", "thanks", "thank you", "thank u", "zikomo", "natotela"]);
 
 export const WELCOME_IMAGE = "https://shop.peza.africa/images/wa-welcome.jpg";
@@ -169,7 +184,7 @@ export async function suggestSearchTerms(ai: AiProvider, message: string): Promi
     .slice(0, 3);
 }
 
-async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvider): Promise<Reply> {
+async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvider, notFound?: string): Promise<Reply> {
   const inStock = async (t: string) => (await store.searchProducts(t)).filter((p) => p.stock > 0).slice(0, MAX_LIST);
   let found = await inStock(term);
   let title = `🔎 *Results for "${term}"*`;
@@ -180,7 +195,7 @@ async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvi
       if (found.length) { title = `🔎 *I searched for "${t}"*`; break; }
     }
   }
-  if (!found.length) return `I could not find "${term}" 😔\n\nTry another word, or reply *1* to browse categories.${FOOTER}`;
+  if (!found.length) return notFound ?? `I could not find "${term}" 😔\n\nTry another word, or reply *1* to browse categories.${FOOTER}`;
   s.state = "products";
   s.context.listing = found.map((p) => p.id);
   return productReply(title, found);
@@ -297,6 +312,13 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
     s.context.cart = check.cart;
     s.state = "address";
     return `🏠 *Delivery address*\n\nWhere should we deliver?\nExample: *Plot 45, Kabulonga, near Shoprite*\n\nType your address 👇\n(Reply *0* to cancel)`;
+  }
+
+  // A greeting with more after it. Checkout answers (address, number, confirm) are left alone.
+  if (!["address", "contact", "confirm"].includes(s.state)) {
+    const rest = afterGreeting(msg);
+    if (rest === "") { s.state = "menu"; return WELCOME; }
+    if (rest) { s.state = "menu"; return showSearch(s, store, rest, ai, GREETING_NOT_FOUND); }
   }
 
   // ── state handlers ──

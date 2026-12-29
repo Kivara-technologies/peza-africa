@@ -39,6 +39,23 @@ describe("WhatsApp bot", () => {
     expect(reply).toMatch(/Airtel Money and MTN MoMo are coming soon/);
   });
 
+  it("greets back when a hello has more words after it", async () => {
+    for (const m of ["Hello Chisomo", "Hi there, how are you?", "Good morning sir", "Muli bwanji boss"]) {
+      expect(await handleMessage(emptySession("+260977123456"), m, fakeStore())).toBe(MENU_TEXT);
+    }
+  });
+
+  it("searches for what follows a greeting, and stays friendly when nothing matches", async () => {
+    expect(await handleMessage(emptySession("+260977123456"), "Hello, do you have rice?", fakeStore())).toMatch(/Rice 25kg/);
+    const miss = await handleMessage(emptySession("+260977123456"), "Hi, how much is delivery", fakeStore());
+    expect(miss).toMatch(/Welcome to Peza/);
+    expect(miss).not.toMatch(/could not find/);
+  });
+
+  it("does not treat words that only start like a greeting as one", async () => {
+    expect(await handleMessage(emptySession("+260977123456"), "heyday lamp", fakeStore())).toMatch(/could not find "heyday lamp"/);
+  });
+
   it("runs the full COD flow: shop -> add -> checkout -> address -> contact -> confirm", async () => {
     const s = emptySession("+260977123456"); const store = fakeStore();
     await say(s, store, "hi", "1", "1"); // menu, categories, pick Groceries
