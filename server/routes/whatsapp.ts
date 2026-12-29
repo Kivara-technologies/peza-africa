@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, schema } from "../../db/index.js";
-import { getProvider, createInfobipProvider } from "../lib/whatsapp.js";
+import { createMetaProvider, createInfobipProvider, type WhatsAppProvider } from "../lib/whatsapp.js";
 import { normalizeZambianPhone, maskPhone } from "../lib/phone.js";
 import { handleMessage, replyText } from "../bot/engine.js";
 import { dbStore, loadSession, saveSession, ensureWhatsAppProfile } from "../bot/store.js";
@@ -68,7 +68,8 @@ whatsappRoutes.post("/", async (c) => {
   const parsed = webhookSchema.safeParse(json);
   if (!parsed.success) return c.json({ error: "Unexpected payload" }, 400);
 
-  const provider = getProvider();
+  // Always answer through Meta here, even while WHATSAPP_PROVIDER still points outbound alerts at Infobip.
+  const provider = createMetaProvider();
   for (const entry of parsed.data.entry) {
     for (const change of entry.changes) {
       for (const message of change.value.messages ?? []) {
@@ -135,7 +136,7 @@ whatsappRoutes.post("/infobip", async (c) => {
   return c.json({ ok: true });
 });
 
-async function processInbound(message: z.infer<typeof messageSchema>, provider: ReturnType<typeof getProvider>) {
+async function processInbound(message: z.infer<typeof messageSchema>, provider: WhatsAppProvider) {
   const phone = normalizeZambianPhone(message.from.startsWith("+") ? message.from : `+${message.from}`) ?? `+${message.from.replace(/\D/g, "")}`;
 
   // Idempotency: a wamid we have already stored is a duplicate delivery.
