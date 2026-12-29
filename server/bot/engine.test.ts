@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { handleMessage as handleRich, replyText, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
+import { isAutoReply, PAYMENT_ANSWER, handleMessage as handleRich, replyText, emptySession, suggestSearchTerms, MENU_TEXT, type BotStore, type ProductLite } from "./engine.js";
 import type { AiProvider } from "../lib/ai.js";
 
 const handleMessage = async (...a: Parameters<typeof handleRich>) => replyText(await handleRich(...a));
@@ -48,7 +48,7 @@ describe("WhatsApp bot", () => {
   it("searches for what follows a greeting, and stays friendly when nothing matches", async () => {
     expect(await handleMessage(emptySession("+260977123456"), "Hello, do you have rice?", fakeStore())).toMatch(/Rice 25kg/);
     const miss = await handleMessage(emptySession("+260977123456"), "Hi, how much is delivery", fakeStore());
-    expect(miss).toMatch(/Welcome to Peza/);
+    expect(miss).toMatch(/town and area/);
     expect(miss).not.toMatch(/could not find/);
   });
 
@@ -225,5 +225,48 @@ describe("photo cards, jobs, selling and AgriMarket", () => {
     expect(await handleMessage(s, "jobs", fakeStore())).toMatch(/opportunities\/o\/driver-lusaka/);
     expect(await handleMessage(s, "job:7", fakeStore())).toMatch(/apply/i);
     expect(await handleMessage(s, "sell", fakeStore())).toMatch(/shop\.peza\.africa\/vendor/);
+  });
+});
+
+describe("buyer questions", () => {
+  const s = () => emptySession("+260977123456");
+
+  it("answers the shop button message with that product", async () => {
+    const session = s();
+    const reply = await handleMessage(session, `Hi! I'm interested in "Rice 25kg" on PEZA. Is it still available?\n\nRef: PZ-1-ABC123`, fakeStore());
+    expect(reply).toMatch(/Rice 25kg.*K400/);
+    expect(reply).toMatch(/town and area/);
+    expect(session.needsHuman).toBe(true);
+    expect(await handleMessage(session, "1", fakeStore())).toMatch(/added/);
+  });
+
+  it("answers payment questions without asking for money", async () => {
+    for (const m of ["Now what about payment", "Paying process", "How am I supposed to pay after delivery or before", "Do you deliver before payment or not"]) {
+      expect(await handleMessage(s(), m, fakeStore())).toBe(PAYMENT_ANSWER);
+    }
+  });
+
+  it("answers delivery questions and hands photo and location requests to a person", async () => {
+    expect(await handleMessage(s(), "Do you send to Kitwe?", fakeStore())).toMatch(/town and area/);
+    const session = s();
+    expect(await handleMessage(session, "Waiting for the photos", fakeStore())).toMatch(/person at Peza/);
+    expect(session.needsHuman).toBe(true);
+  });
+
+  it("flags a failed search for a person, but not a successful one", async () => {
+    const miss = s(); await handleMessage(miss, "leather belt", fakeStore()); expect(miss.needsHuman).toBe(true);
+    const hit = s(); await handleMessage(hit, "rice", fakeStore()); expect(hit.needsHuman).toBeUndefined();
+  });
+
+  it("records STOP", async () => {
+    const session = s();
+    expect(await handleMessage(session, "STOP", fakeStore())).toMatch(/will not get offers/);
+    expect(session.context.optedOut).toBe(true);
+  });
+
+  it("recognises other businesses' away messages, not buyers", () => {
+    expect(isAutoReply("Thank you for contacting BYMART! How we can help you?")).toBe(true);
+    expect(isAutoReply("Thank you appreciated")).toBe(false);
+    expect(isAutoReply("Hi PEZA!")).toBe(false);
   });
 });

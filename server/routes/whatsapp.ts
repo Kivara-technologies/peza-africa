@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, schema } from "../../db/index.js";
 import { createMetaProvider, createInfobipProvider, type WhatsAppProvider } from "../lib/whatsapp.js";
 import { normalizeZambianPhone, maskPhone } from "../lib/phone.js";
-import { handleMessage, replyText } from "../bot/engine.js";
+import { handleMessage, replyText, isAutoReply } from "../bot/engine.js";
 import { dbStore, loadSession, saveSession, ensureWhatsAppProfile } from "../bot/store.js";
 
 /** Verify Meta's X-Hub-Signature-256 over the RAW request body. */
@@ -147,6 +147,8 @@ async function processInbound(message: z.infer<typeof messageSchema>, provider: 
 
   if (rateLimited(phone)) { console.warn(`[whatsapp] rate limited ${maskPhone(phone)}`); return; }
 
+  if (message.type === "reaction" || (message.text && isAutoReply(message.text.body))) return;
+
   const session = await loadSession(phone);
   const reply = message.type === "text" && message.text
     ? await handleMessage(session, message.text.body, dbStore)
@@ -164,6 +166,13 @@ async function processInbound(message: z.infer<typeof messageSchema>, provider: 
   let sent = typeof reply !== "string" && provider.sendRich ? await provider.sendRich(phone, reply) : undefined;
   if (sent && !sent.ok) console.warn(`[whatsapp] interactive reply to ${maskPhone(phone)} failed, sending text: ${sent.error}`);
   if (!sent?.ok) sent = await provider.sendText(phone, replyText(reply));
+  // Tell the owner who is waiting. Free-form, so Meta delivers it only if that phone messaged Peza in the last 24 hours.
+  const ops = process.env.PEZA_OPS_WHATSAPP;
+  if (session.needsHuman && ops && normalizeZambianPhone(ops) !== phone) {
+    const alert = await provider.sendText(ops, `Peza: a buyer needs you.\n${phone}\n"${(message.text?.body ?? `[${message.type}]`).slice(0, 300)}"`);
+    if (!alert.ok) console.warn(`[whatsapp] owner alert failed: ${alert.error}`);
+  }
+
   if (sent.ok) {
     await db.insert(schema.waMessages).values({ wamid: sent.messageId ?? `out:${randomUUID()}`, phone, direction: "out", msgType: "text", body: replyText(reply) }).onConflictDoNothing();
   } else {
