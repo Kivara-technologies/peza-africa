@@ -6,7 +6,9 @@ export type Cart = { productId: number; name: string; price: string; qty: number
 export interface Session {
   phone: string;
   state: "idle" | "menu" | "category" | "products" | "address" | "contact" | "confirm";
-  context: { cart?: Cart; categories?: { slug: string; name: string }[]; listing?: number[]; address?: string; contactPhone?: string };
+  /** Set for one turn when a person at Peza should follow up. Not stored. */
+  needsHuman?: boolean;
+  context: { optedOut?: boolean; cart?: Cart; categories?: { slug: string; name: string }[]; listing?: number[]; address?: string; contactPhone?: string };
 }
 export interface ProductLite { id: number; name: string; price: string; stock: number; image?: string | null }
 export interface JobLite { id: number; slug: string; title: string; organisation: string; town: string | null; deadline: string | null }
@@ -195,6 +197,7 @@ async function showSearch(s: Session, store: BotStore, term: string, ai: AiProvi
       if (found.length) { title = `🔎 *I searched for "${t}"*`; break; }
     }
   }
+  if (!found.length) s.needsHuman = true;
   if (!found.length) return notFound ?? `I could not find "${term}" 😔\n\nTry another word, or reply *1* to browse categories.${FOOTER}`;
   s.state = "products";
   s.context.listing = found.map((p) => p.id);
@@ -273,6 +276,33 @@ async function repriced(cart: Cart, store: BotStore): Promise<{ cart: Cart; prob
   return { cart: out };
 }
 
+// ── Buyer questions the catalogue search cannot answer ──
+/** The shop's product button sends "I'm interested in ... Ref: PZ-<product id>-<code>". */
+const SHOP_REF = /\bref:\s*pz-(\d{1,9})-[a-z0-9]+/i;
+/** Another business's away message. Replying to it starts a bot-to-bot loop. */
+const AUTO_REPLY = /^(?:thank you for (?:contacting|reaching|your message)|thanks for (?:contacting|messaging)|hi\b.{0,6}welcome to)/i;
+export const isAutoReply = (text: string): boolean => AUTO_REPLY.test(text.trim()) && !/peza/i.test(text.slice(0, 60));
+
+const PAY_QUESTION = /\b(?:pay(?:ment|ing)?|deposit|cash on delivery|cod)\b/;
+const DELIVERY_QUESTION = /\b(?:deliver(?:y|ed|ing)?|do you send|send to|transport)\b/;
+const PICKUP_QUESTION = /\b(?:collect(?:ion|ing)?|pick(?:ing)?[ -]?(?:it )?up|come (?:and )?(?:see|get))\b/;
+const HUMAN_QUESTION = /\b(?:where are you|your (?:address|location)|located|branch|photos?|pictures?|pics|call me|speak to|talk to|human|agent)\b/;
+
+export const PAYMENT_ANSWER = `💵 *How payment works*\nIn Lusaka, items we have in hand are paid when they arrive, after you have seen them.\nFor some items you can collect and pay at a shop we direct you to.\nFor special orders and places outside Lusaka, a person from Peza confirms the delivery cost and payment terms first.\n\nPlease do not send money until Peza has confirmed your order. We never ask for your PIN.`;
+const DELIVERY_ANSWER = `🚚 *Delivery*\nTell us your town and area and the item you want. A person from Peza will confirm the delivery cost and how many days it takes.\nSome items can also be collected from a shop.`;
+export const PICKUP_ANSWER = `🏬 *Collect from a shop*\nSome items can be collected and paid for at a shop we direct you to. Tell us the item you want. A person from Peza will confirm if it can be collected, which shop, and that it is there.\n\nPlease wait for that confirmation before you travel.`;
+const HANDOFF_ANSWER = `🙋 I have passed this to a person at Peza. They will reply here.\n\nReply *MENU* to keep browsing.`;
+
+async function showShopItem(s: Session, store: BotStore, id: number): Promise<Reply> {
+  const [p] = await store.getProducts([id]);
+  if (!p || p.stock <= 0) { s.needsHuman = true; return `That item is not available right now. A person from Peza will check for you.${FOOTER}`; }
+  s.needsHuman = true;
+  s.state = "products";
+  s.context.listing = [p.id];
+  const body = `Yes, *${p.name}* is listed at *${k(p.price)}*. A person from Peza will confirm it is in stock.\n\nWhich town and area are you in?`;
+  return { text: `${body}\n\nReply *1* to add it to your cart.`, body, image: photo(p.image), buttons: [{ id: `add:${p.id}`, title: "Add to cart" }] };
+}
+
 /**
  * One inbound text -> one reply. Mutates the session in place; the caller persists it.
  * No free-form payment promises: every payment sentence comes from shared/payments. AI (optional,
@@ -283,7 +313,14 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
   const msg = input.toLowerCase();
   s.context ||= {};
 
-  if (!input) return `I can read text messages. Reply *MENU* to see what I can do.`;
+  if (!input) { s.needsHuman = true; return `I can read text messages. A person from Peza will look at what you sent. Reply *MENU* to browse meanwhile.`; }
+
+  const ref = SHOP_REF.exec(input);
+  if (ref && !["address", "contact", "confirm"].includes(s.state)) return showShopItem(s, store, Number(ref[1]));
+  if (msg === "stop" || msg === "unsubscribe") {
+    s.context.optedOut = true; s.state = "idle";
+    return `You will not get offers from Peza. You can still message us any time.`;
+  }
 
   // ── global commands (work in every state) ──
   if (GREETINGS.has(msg)) { s.state = "menu"; return WELCOME; }
@@ -312,6 +349,11 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
     s.context.cart = check.cart;
     s.state = "address";
     return `🏠 *Delivery address*\n\nWhere should we deliver?\nExample: *Plot 45, Kabulonga, near Shoprite*\n\nType your address 👇\n(Reply *0* to cancel)`;
+  }
+
+  if (!["address", "contact", "confirm"].includes(s.state)) {
+    const answer = PICKUP_QUESTION.test(msg) ? PICKUP_ANSWER : PAY_QUESTION.test(msg) ? PAYMENT_ANSWER : DELIVERY_QUESTION.test(msg) ? DELIVERY_ANSWER : HUMAN_QUESTION.test(msg) ? HANDOFF_ANSWER : undefined;
+    if (answer) { s.needsHuman = true; return answer; }
   }
 
   // A greeting with more after it. Checkout answers (address, number, confirm) are left alone.
@@ -348,7 +390,7 @@ export async function handleMessage(s: Session, rawText: string, store: BotStore
       if (!cart?.length || !address || !contactPhone) { s.state = "menu"; return `Something went missing. Let's start again.\n\n${MENU_TEXT}`; }
       try {
         const placed = await store.placeOrder({ phone: s.phone, cart, address, contactPhone });
-        s.context = {};
+        s.context = s.context.optedOut ? { optedOut: true } : {};
         s.state = "menu";
         return `🎉 *Order placed!*\n${LINE}\nOrder: *#${placed.orderNumber}*\nTotal: *${k(placed.total)}*\n${LINE}\n💵 ${COD_SHORT}. ${COD_EXPLAINER}\nThe seller has been notified and will contact you.\n\nReply *TRACK* to follow your order, or *MENU*.`;
       } catch (e) {
