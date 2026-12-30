@@ -15,7 +15,7 @@ export const PUBLIC_PAGES: Record<string, string> = {
 const PRIVATE_PAGES = new Set(["cart", "orders", "wallet", "chat", "profile", "vendor", "settings", "language", "notifications", "login", "track", "rider", "admin", "chilimba"]);
 const PRIVATE_STORY_PAGES = new Set(["stories/mine", "stories/write"]);
 
-export interface SeoProduct { id: number; name: string; slug: string | null; price: string | number; image: string; stock: number; categorySlug: string | null; vendor: string }
+export interface SeoProduct { id: number; name: string; slug: string | null; price: string | number; image: string; stock: number; categorySlug: string | null; vendor: string; description?: string | null }
 export interface Page { status: number; title: string; description: string; path: string; ogTitle?: string; ogDescription?: string; image?: string; noindex?: boolean; jsonLd?: object[]; ogType?: "website" | "article" }
 
 /** Changes by itself when Airtel Money and MTN MoMo are switched on in shared/payments.ts. */
@@ -48,6 +48,8 @@ const breadcrumbs = (...items: [string, string][]) => ({
 export function productPage(p: SeoProduct): Page {
   const price = formatK(p.price), path = `/product/${p.id}`, inStock = p.stock > 0, stock = inStock ? "In stock" : "Out of stock";
   const category = p.categorySlug ? CATEGORIES[p.categorySlug] : undefined;
+  // The seller's own words only. Left out when blank rather than filled with generated text.
+  const about = p.description?.replace(/\s+/g, " ").trim();
   return {
     status: 200, path, noindex: isDemo(p), image: ogImage(p.image),
     title: title(`${p.name} Price in Zambia: ${price} | Peza`, `${p.name} Price in Zambia: ${price}`, `${p.name}: ${price} | Peza`, `${price} ${p.name}`),
@@ -57,6 +59,7 @@ export function productPage(p: SeoProduct): Page {
     jsonLd: [
       {
         "@context": "https://schema.org", "@type": "Product", name: p.name, image: [ogImage(p.image)], sku: String(p.id),
+        ...(about && { description: about.slice(0, 5000) }),
         offers: {
           "@type": "Offer", url: SITE + path, price: Number(p.price).toFixed(2), priceCurrency: "ZMW",
           availability: `https://schema.org/${inStock ? "InStock" : "OutOfStock"}`,

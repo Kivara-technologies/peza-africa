@@ -26,6 +26,10 @@ describe("page tags", () => {
       returnFees: "https://schema.org/ReturnFeesCustomerResponsibility", itemDefectReturnFees: "https://schema.org/FreeReturn",
     });
   });
+  it("gives Google the product description only when there is one", () => {
+    expect(productPage({ ...product, description: "  Cotton\n shirt " }).jsonLd![0]).toMatchObject({ description: "Cotton shirt" });
+    expect(productPage({ ...product, description: "  " }).jsonLd![0]).not.toHaveProperty("description");
+  });
   it("returns 404 for unknown pages", () => expect(staticPage("nope").status).toBe(404));
   it("replaces the homepage tags", () => {
     const html = injectHead('<head><title>Home</title><link rel="canonical" href="/" /><meta property="og:title" content="Home" /></head>', "<title>$& New</title>");
