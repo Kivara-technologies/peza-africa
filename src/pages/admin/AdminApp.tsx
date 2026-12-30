@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Factory, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
+import { BarChart3, LayoutDashboard, ShoppingBag, Store, Bike, Package, Users, MessageSquareWarning, History, Upload, Newspaper, Briefcase, ClipboardCheck, Building2, Flag, Bot, TrendingUp, Factory, Menu, X, ExternalLink, LogOut, ShieldAlert, Loader2 } from "lucide-react";
+import { markInternalDevice } from "@/lib/attribution";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { Avatar } from "./ui";
 import { cx } from "./format";
 
+const Insights = lazy(() => import("./Insights"));
 const Overview = lazy(() => import("./Overview"));
 const Orders = lazy(() => import("./Orders"));
 const Sellers = lazy(() => import("./Sellers"));
@@ -26,7 +28,7 @@ const OppAutomation = lazy(() => import("./Opportunities").then((m) => ({ defaul
 
 type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: "products" | "sellers" | "riders" | "orders" | "messages" | "stories" | "oppListings" | "oppEmployers" | "oppReports" | "trade" };
 const NAV: { group: string; items: NavItem[] }[] = [
-  { group: "", items: [{ to: "/admin", label: "Overview", icon: LayoutDashboard }] },
+  { group: "", items: [{ to: "/admin", label: "Overview", icon: LayoutDashboard }, { to: "/admin/visitors", label: "Visitors & clicks", icon: BarChart3 }] },
   { group: "Commerce", items: [
     { to: "/admin/orders", label: "Orders", icon: ShoppingBag, badge: "orders" },
     { to: "/admin/products", label: "Products", icon: Package, badge: "products" },
@@ -78,6 +80,7 @@ export default function AdminApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   useAdminHead(location.pathname);
   const isAdmin = user?.role === "admin";
+  useEffect(() => { if (isAdmin) markInternalDevice(); }, [isAdmin]);
   const { data: shopBadges } = trpc.admin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
   const { data: oppBadges } = trpc.oppAdmin.badges.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
   const { data: trade } = trpc.trade.adminOverview.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60_000 });
@@ -156,6 +159,7 @@ export default function AdminApp() {
           <Suspense fallback={<div className="grid place-items-center py-24"><Loader2 className="h-5 w-5 animate-spin text-stone-400" /></div>}>
             <Routes>
               <Route index element={<Overview />} />
+              <Route path="visitors" element={<Insights />} />
               <Route path="orders" element={<Orders />} />
               <Route path="sellers" element={<Sellers />} />
               <Route path="riders" element={<Riders />} />

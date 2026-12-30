@@ -1,7 +1,7 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import {
-  CATEGORIES, applyOverride, returnsBody, employerSeoPage, injectBody, injectHead, listingBody, opportunityPage, productBody, productPage, renderBody, renderHead, simpleBody, staticPage, storyPage,
+  CATEGORIES, applyOverride, returnsBody, employerSeoPage, injectBody, injectHead, stripHomeBody, listingBody, opportunityPage, productBody, productPage, renderBody, renderHead, simpleBody, staticPage, storyPage,
   type BodyContent, type SeoOpportunity, type SeoOverride,
 } from "../server/lib/seo.js";
 import { rows } from "../server/lib/sql.js";
@@ -50,7 +50,7 @@ export async function GET(req: Request): Promise<Response> {
     } catch (e) {
       // The shop still opens, and 503 tells Google to come back rather than drop the page.
       console.error("[page] product lookup failed:", e instanceof Error ? e.name : e);
-      return new Response(shell, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return new Response(stripHomeBody(shell), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
   }
   const storySlug = path.match(/^stories\/([a-z0-9-]{1,120})$/)?.[1];
@@ -63,7 +63,7 @@ export async function GET(req: Request): Promise<Response> {
       if (row) body = { h1: row.story.title, intro: row.story.excerpt || autoExcerpt(row.story.body, 300), breadcrumbs: [{ href: "/", text: "Home" }, { href: "/stories", text: "PEZA Stories" }] };
     } catch (e) {
       console.error("[page] story lookup failed:", e instanceof Error ? e.name : e);
-      return new Response(shell, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return new Response(stripHomeBody(shell), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
   }
   // PEZA Opportunities: a live listing, or an employer's public page.
@@ -83,19 +83,19 @@ export async function GET(req: Request): Promise<Response> {
       }
     } catch (e) {
       console.error("[page] opportunity lookup failed:", e instanceof Error ? e.name : e);
-      return new Response(shell, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return new Response(stripHomeBody(shell), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
   }
   if (!body && page.status === 200 && !page.noindex) {
     // "/" never reaches this function: Vercel serves dist/index.html for it directly (see docs/SEO_ENGINE.md).
-    if (CATEGORIES[listing]) body = listingBody(listing, await list(sql`select id, name, price from products where ${REAL} and category_slug = ${listing} order by featured desc, id desc limit 48`));
+    if (CATEGORIES[listing]) body = listingBody(listing, await list(sql`select id, name, price from products where ${REAL} and (category_slug = ${listing} or category_slug in (select c.slug from categories c join categories parent on parent.id = c.parent_id where parent.slug = ${listing})) order by featured desc, id desc limit 48`));
     else if (listing === "returns") body = returnsBody();
     else if (listing === "stories") {
       const stories = await optional(async () => (await db.execute(sql`select slug, title from stories where status = 'published' order by published_at desc nulls last limit 20`)) as unknown as { slug: string; title: string }[], []);
       body = { ...simpleBody(page), sections: [{ heading: "Latest stories", links: stories.map((s) => ({ href: `/stories/${s.slug}`, text: s.title })) }] };
     } else body = simpleBody(page);
   }
-  const html = injectHead(shell, renderHead(page));
+  const html = injectHead(stripHomeBody(shell), renderHead(page));
   return new Response(body ? injectBody(html, renderBody(body)) : html, {
     status: page.status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=600, stale-while-revalidate=86400" },
