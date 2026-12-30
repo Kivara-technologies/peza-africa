@@ -3,6 +3,7 @@
 // GA4 (optional) gets the same events through ./ga4.
 
 import { EVENT_TYPES, newRefCode, parseTouch, startsNewSession, whatsappText, type EventType, type Touch } from "../../shared/attribution";
+import { SEO_CATEGORIES } from "../../shared/seoCategories";
 import { ga4Event } from "./ga4";
 
 const VISITOR_KEY = "pz_vid";
@@ -73,7 +74,7 @@ export function track(type: EventType, data: { path?: string; productId?: number
 export function trackPageView(pathname: string) {
   const product = /^\/product\/(\d+)/.exec(pathname)?.[1];
   if (product) return track("product_view", { path: pathname, productId: Number(product) });
-  const cat = new URLSearchParams(window.location.search).get("cat") || /^\/(electronics|home|fashion|groceries|auto|beauty|baby-kids|agro)$/.exec(pathname)?.[1];
+  const cat = new URLSearchParams(window.location.search).get("cat") || (SEO_CATEGORIES[pathname.slice(1)] ? pathname.slice(1) : undefined);
   if (cat) return track("category_view", { path: pathname, categorySlug: cat });
   track("page_view", { path: pathname });
 }
