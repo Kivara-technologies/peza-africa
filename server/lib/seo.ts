@@ -171,7 +171,7 @@ export function staticPage(path: string): Page {
   const base = { status: 200, path: `/${path}` };
   if (path === slug && CATEGORIES[slug]) {
     const name = CATEGORIES[slug];
-    return { ...base, title: title(`${name} Prices in Zambia | Shop Online | Peza`), jsonLd: [breadcrumbs(["Home", "/"], [name, `/${slug}`])],
+    return { ...base, title: title(`${name} Prices in Zambia | Shop Online | Peza`, `${name} Prices in Zambia | Peza`, `${name} Prices in Zambia`), jsonLd: [breadcrumbs(["Home", "/"], [name, `/${slug}`])],
       description: description(`Compare ${name.toLowerCase()} prices in Kwacha from local sellers in Zambia. ${payText()}. Order online or on WhatsApp.`) };
   }
   if (path === slug && CITIES[slug]) {
@@ -260,8 +260,11 @@ export function renderBody(c: BodyContent): string {
 }
 
 /** Puts the server-rendered content inside the empty React root. */
+const HOME_BODY = /<!--home-->[\s\S]*<!--\/home-->/;
+/** index.html carries the home page's own content; every other page must drop it. */
+export const stripHomeBody = (html: string) => html.replace(HOME_BODY, "");
 export function injectBody(html: string, body: string): string {
-  return html.replace(/<div id="root">\s*<\/div>/, () => `<div id="root">${body}</div>`);
+  return stripHomeBody(html).replace(/<div id="root">\s*<\/div>/, () => `<div id="root">${body}</div>`);
 }
 
 export interface SeoOverride { title: string | null; meta_description: string | null; h1: string | null; image_alt: string | null }

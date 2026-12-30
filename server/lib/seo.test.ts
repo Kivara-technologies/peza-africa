@@ -95,3 +95,15 @@ describe("seller sign-up page", () => {
     expect(p.title).toMatch(/Sell on Peza/);
   });
 });
+
+describe("home page content in index.html", () => {
+  it("links every category page and is dropped from other pages", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { CATEGORIES, stripHomeBody, injectBody } = await import("./seo.js");
+    const html = readFileSync("index.html", "utf8");
+    expect(html).toContain("<h1>Online shopping in Zambia</h1>");
+    for (const slug of Object.keys(CATEGORIES)) expect(html).toContain(`href="/${slug}"`);
+    expect(stripHomeBody(html)).toContain('<div id="root"></div>');
+    expect(injectBody(html, "<p>Other page</p>")).toContain('<div id="root"><p>Other page</p></div>');
+  });
+});
