@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { format, parseISO } from "date-fns";
-import { Wallet, ShoppingBag, Truck, Users, Store, Bike, Package, MessageSquareWarning, ArrowRight, AlertTriangle } from "lucide-react";
+import { Wallet, ShoppingBag, Truck, Users, Store, Bike, Package, MessageSquareWarning, ArrowRight, AlertTriangle, Eye, MousePointerClick, MessageCircle, ShoppingCart } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { Badge, Card, Empty, PageHeader, Stat } from "./ui";
 import { ago, k } from "./format";
@@ -22,6 +22,7 @@ export default function Overview() {
   const navigate = useNavigate();
   const { data, isLoading } = trpc.admin.overview.useQuery(undefined, { refetchInterval: 60_000 });
   const { data: badges } = trpc.admin.badges.useQuery();
+  const { data: traffic } = trpc.insights.report.useQuery({ days: 7 }, { refetchInterval: 120_000 });
   const kp = data?.kpis;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -54,6 +55,13 @@ export default function Overview() {
           </div>
         </div>
       )}
+
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Visitors · 7 days" icon={Eye} tone="sky" value={traffic?.totals.visitors ?? "…"} hint={<span>{traffic?.live ?? 0} on the shop in the last 30 min</span>} onClick={() => navigate("/admin/visitors")} />
+        <Stat label="Product views · 7 days" icon={MousePointerClick} tone="violet" value={traffic?.totals.productViews ?? "…"} hint={<span>See what people like</span>} onClick={() => navigate("/admin/visitors")} />
+        <Stat label="WhatsApp taps · 7 days" icon={MessageCircle} tone="emerald" value={traffic?.totals.whatsapp ?? "…"} hint={<span>People asking to buy</span>} onClick={() => navigate("/admin/visitors")} />
+        <Stat label="Added to cart · 7 days" icon={ShoppingCart} tone="amber" value={traffic?.totals.carts ?? "…"} hint={<span>{traffic?.totals.checkouts ?? 0} started checkout</span>} onClick={() => navigate("/admin/visitors")} />
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Sales · 30 days" icon={Wallet} tone="emerald" value={isLoading ? "…" : k(kp?.gmv30)} trend={trend} hint={<span>{trend === null ? ((kp?.gmvPrev30 ?? 0) > 0 ? "vs previous 30 days" : "No sales in the 30 days before") : "vs previous 30 days"}</span>} />

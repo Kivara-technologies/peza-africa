@@ -39,11 +39,15 @@ export function allow(key: string, now = Date.now(), max = 120): boolean {
   return ++h.n <= max;
 }
 
+// Crawlers that run JavaScript would otherwise be counted as shoppers. ("Cubot" is a phone, so no bare "bot".)
+const BOT_AGENT = /\bbot\b|bot[/;)-]|crawler|spider|headlesschrome|lighthouse|facebookexternalhit|python-requests|curl\/|wget\//i;
+export const isBot = (agent: string | undefined) => !!agent && !/cubot/i.test(agent) && BOT_AGENT.test(agent);
+
 export const trackRoutes = new Hono();
 
 trackRoutes.post("/", async (c) => {
   const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!allow(ip)) return c.body(null, 204);
+  if (!allow(ip) || isBot(c.req.header("user-agent"))) return c.body(null, 204);
   let body: unknown;
   try { body = await c.req.json(); } catch { return c.body(null, 204); }
   const parsed = beaconSchema.safeParse(body);

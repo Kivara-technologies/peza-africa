@@ -1,3 +1,4 @@
+import { track } from "@/lib/attribution";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Search, SlidersHorizontal, ShieldCheck, Truck, Sparkles, X, Tag } from "lucide-react";
@@ -26,6 +27,16 @@ export default function Shop({ category }: { category?: string }) {
   const [searchParams] = useSearchParams();
   const [activeCat, setActiveCat] = useState(category || searchParams.get("cat") || "all");
   const [search, setSearch] = useState(searchParams.get("q") || "");
+  // A search from the header while already on this page only changes the URL.
+  const urlQuery = searchParams.get("q");
+  useEffect(() => { if (urlQuery !== null) setSearch(urlQuery); }, [urlQuery]);
+  // Record what shoppers look for, once they stop typing.
+  useEffect(() => {
+    const term = search.trim().toLowerCase().slice(0, 80);
+    if (term.length < 3) return;
+    const t = setTimeout(() => track("page_view", { path: `/shop?q=${term}` }), 1500);
+    return () => clearTimeout(t);
+  }, [search]);
   const [sort, setSort] = useState<Sort>("newest");
   const [showFilters, setShowFilters] = useState(false);
   const [minPrice, setMinPrice] = useState(""); const [maxPrice, setMaxPrice] = useState("");

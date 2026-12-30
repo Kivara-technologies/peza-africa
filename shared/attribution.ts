@@ -37,7 +37,7 @@ const SOCIAL: [RegExp, string][] = [
 ];
 const WHATSAPP = /(^|\.)whatsapp\.com$|^wa\.me$/;
 
-const SOURCE_ALIASES: Record<string, string> = { fb: "facebook", ig: "instagram", wa: "whatsapp", tt: "tiktok", "l.facebook.com": "facebook", "m.facebook.com": "facebook" };
+const SOURCE_ALIASES: Record<string, string> = { "chatgpt.com": "chatgpt", fb: "facebook", ig: "instagram", wa: "whatsapp", tt: "tiktok", "l.facebook.com": "facebook", "m.facebook.com": "facebook" };
 const SOCIAL_SOURCES = new Set(["facebook", "instagram", "tiktok", "x", "linkedin", "youtube", "pinterest", "snapchat"]);
 const SEARCH_SOURCES = new Set(["google", "bing", "yahoo", "duckduckgo", "yandex", "ecosia"]);
 const AI_SOURCES = new Set(["chatgpt", "perplexity", "gemini", "copilot", "claude", "you", "meta_ai"]);
