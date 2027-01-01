@@ -2,7 +2,7 @@
 // and which order it led to. No third-party scripts; data goes to /api/t.
 // GA4 (optional) gets the same events through ./ga4.
 
-import { EVENT_TYPES, newRefCode, parseTouch, startsNewSession, whatsappText, type EventType, type Touch } from "../../shared/attribution";
+import { EVENT_TYPES, clickLabel, newRefCode, parseTouch, startsNewSession, whatsappText, type EventType, type Touch } from "../../shared/attribution";
 import { SEO_CATEGORIES } from "../../shared/seoCategories";
 import { ga4Event } from "./ga4";
 
@@ -56,7 +56,7 @@ export function currentSession(): StoredSession {
 /** Staff devices: stop counting our own browsing as shopper traffic. */
 export function markInternalDevice() { try { storage()?.setItem(INTERNAL_KEY, "1"); } catch { /* storage full or blocked */ } }
 
-export function track(type: EventType, data: { path?: string; productId?: number; categorySlug?: string; value?: number; orderId?: number } = {}) {
+export function track(type: EventType, data: { path?: string; productId?: number; categorySlug?: string; value?: number; orderId?: number; label?: string } = {}) {
   if (typeof window === "undefined" || !EVENT_TYPES.includes(type)) return;
   try {
     if (storage()?.getItem(INTERNAL_KEY)) return;
@@ -64,7 +64,7 @@ export function track(type: EventType, data: { path?: string; productId?: number
     send({
       v: 1, visitorId: visitorId(), sessionId: s.id, refCode: s.refCode,
       ...(s.sent ? {} : { touch: s.touch, device: device() }),
-      event: { type, path: data.path ?? window.location.pathname, productId: data.productId, categorySlug: data.categorySlug, value: data.value, orderId: data.orderId },
+      event: { type, path: data.path ?? window.location.pathname, productId: data.productId, categorySlug: data.categorySlug, value: data.value, orderId: data.orderId, label: data.label },
     });
     if (!s.sent) writeSession({ ...s, sent: true });
   } catch { /* tracking must never break the shop */ }
@@ -93,4 +93,16 @@ export function trackWhatsAppClick(productId?: number) {
 
 export function sessionIdForOrder(): string | null {
   return readSession()?.id ?? null;
+}
+
+/** Records which button or link was tapped. Returns a function that stops listening. */
+export function trackClicks(): () => void {
+  const onClick = (e: MouseEvent) => {
+    const el = (e.target as Element | null)?.closest?.("a, button, [role=button]");
+    if (!el) return;
+    const label = clickLabel(el.getAttribute("aria-label") || el.textContent || el.querySelector("img")?.alt, window.location.pathname);
+    if (label) track("click", { label });
+  };
+  document.addEventListener("click", onClick, true);
+  return () => document.removeEventListener("click", onClick, true);
 }

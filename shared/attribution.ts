@@ -148,5 +148,17 @@ export function withUtm(url: string, utm: { source: string; medium: string; camp
   return u.toString();
 }
 
-export const EVENT_TYPES = ["page_view", "product_view", "category_view", "add_to_cart", "wa_click", "checkout_start", "purchase"] as const;
+export const EVENT_TYPES = ["page_view", "product_view", "category_view", "add_to_cart", "wa_click", "checkout_start", "purchase", "click"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+// ------------------------------------------------------------ Click labels
+// Pages where button text can be personal (names, addresses, messages) are never read.
+const PRIVATE_PATHS = /^\/(admin|account|login|auth|checkout|profile|orders|suppliers-hub)(\/|$)/;
+
+/** The words on a tapped button or link, or null when it shouldn't be recorded. */
+export function clickLabel(text: string | null | undefined, pathname: string): string | null {
+  if (PRIVATE_PATHS.test(pathname)) return null;
+  const s = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!s || /@|\d[\d\s-]{5,}\d/.test(s)) return null; // emails and phone numbers
+  return s.slice(0, 60);
+}

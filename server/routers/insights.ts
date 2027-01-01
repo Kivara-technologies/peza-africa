@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { router, adminProcedure } from "../trpc.js";
-import { one } from "../lib/sql.js";
+import { one, rows } from "../lib/sql.js";
 
 // Shop traffic for the admin console, read from the first-party visit log (attribution_*).
 // Everything is one statement so a slow serverless connection pays for one round trip only.
@@ -30,7 +30,37 @@ export interface InsightsReport {
 
 const TZ = sql.raw(`'Africa/Lusaka'`);
 
+export interface VisitStep { type: string; path: string | null; label: string | null; product: string | null; at: string }
+export interface Visit { id: string; visitor: string; name: string | null; source: string; device: string | null; startedAt: string; lastSeenAt: string; live: boolean; steps: VisitStep[] }
+
 export const insightsRouter = router({
+  /** The latest visits, each with what that person opened and tapped, plus the most tapped buttons. */
+  visitors: adminProcedure.input(z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).default(1) })).query(async ({ ctx, input }) => {
+    const since = sql`((now() at time zone ${TZ})::date - (${sql.raw(String(input.days))} - 1))::timestamp at time zone ${TZ}`;
+    const staff = sql`select s2.visitor_id from attribution_sessions s2 join profiles p2 on p2.id = s2.profile_id where p2.role = 'admin'`;
+    const iso = (col: string) => sql.raw(`to_char(${col} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
+    const visits = await rows<Visit>(ctx.db, sql`
+      select s.id, left(s.visitor_id::text, 4) as visitor, p.name, coalesce(s.source, s.referrer_host, s.channel_group) as source, s.device,
+        ${iso("s.started_at")} as "startedAt", ${iso("s.last_seen_at")} as "lastSeenAt",
+        s.last_seen_at >= now() - interval '5 minutes' as live,
+        (select coalesce(json_agg(t order by t.id), '[]'::json) from (
+          select e.id, e.type, e.path, e.label, pr.name as product, ${iso("e.created_at")} as at
+          from attribution_events e left join products pr on pr.id = e.product_id
+          where e.session_id = s.id order by e.id desc limit 40) t) as steps
+      from attribution_sessions s left join profiles p on p.id = s.profile_id
+      where s.last_seen_at >= ${since} and s.visitor_id not in (${staff})
+        -- same rule as the report: skip visits that look automated
+        and (coalesce(s.device, '') <> 'desktop' or s.referrer_host is not null or s.channel_group <> 'direct' or s.campaign is not null
+          or (select count(*) from attribution_events e where e.session_id = s.id) >= 2)
+      order by s.last_seen_at desc limit 50`);
+    const taps = await rows<{ label: string; path: string; taps: number; people: number }>(ctx.db, sql`
+      select e.label, coalesce(e.path, '/') as path, count(*)::int as taps, count(distinct s.visitor_id)::int as people
+      from attribution_events e join attribution_sessions s on s.id = e.session_id
+      where e.type = 'click' and e.label is not null and e.created_at >= ${since} and s.visitor_id not in (${staff})
+      group by 1, 2 order by 3 desc, 1 limit 20`);
+    return { visits, taps };
+  }),
+
   report: adminProcedure.input(z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).default(7) })).query(async ({ ctx, input }) => {
     const days = sql.raw(String(input.days)); // one of four literals, safe to inline
     const row = await one<{ report: InsightsReport }>(ctx.db, sql`

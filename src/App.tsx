@@ -24,7 +24,7 @@ import Login from "./pages/Login";
 import Track from "./pages/Track";
 import NotFound from "./pages/NotFound";
 import RequireAuth from "./components/RequireAuth";
-import { track, trackPageView } from "./lib/attribution";
+import { track, trackClicks, trackPageView } from "./lib/attribution";
 import { SEO_CATEGORIES } from "../shared/seoCategories";
 import { ga4Event, ga4PageView, initGa4 } from "./lib/ga4";
 // Staff and seller pages: shoppers never download them.
@@ -77,6 +77,7 @@ export default function App(){
  const addItem=(product:{id:number;name:string;price:string|number;image:string;vendor:string},quantity=1)=>{const priceNum=typeof product.price==="string"?parseFloat(product.price):product.price;const normalizedQty=Math.max(1,quantity);track("add_to_cart",{productId:product.id,value:priceNum*normalizedQty});ga4Event("add_to_cart",{currency:"ZMW",value:priceNum*normalizedQty,items:[{item_id:String(product.id),item_name:product.name,price:priceNum,quantity:normalizedQty}]});setCartItems(prev=>{const existing=prev.find(i=>i.productId===product.id);if(existing)return prev.map(i=>i.productId===product.id?{...i,quantity:i.quantity+normalizedQty}:i);const newItem={id:Date.now(),productId:product.id,name:product.name,price:priceNum,image:product.image,quantity:normalizedQty,vendor:product.vendor};toast.success(`${product.name} added to cart${normalizedQty>1?` (${normalizedQty})`:""}!`);return[...prev,newItem];});};
  const removeItem=(id:number)=>setCartItems(prev=>prev.filter(i=>i.id!==id)); const updateQuantity=(id:number,qty:number)=>{if(qty>=1)setCartItems(prev=>prev.map(i=>i.id===id?{...i,quantity:qty}:i));}; const clearCart=()=>setCartItems([]); const cartCount=cartItems.reduce((s,i)=>s+i.quantity,0); const cartTotal=cartItems.reduce((s,i)=>s+i.price*i.quantity,0);
  const location=useLocation();
+ useEffect(()=>trackClicks(),[]);
  // Visit + page-view tracking for the shop (never the admin console).
  useEffect(()=>{if(location.pathname.startsWith("/admin"))return;initGa4();trackPageView(location.pathname);ga4PageView(location.pathname+location.search);},[location.pathname,location.search]);
  if(location.pathname==="/admin"||location.pathname.startsWith("/admin/")) return <LanguageProvider><Toaster position="top-center" richColors/><Suspense fallback={null}><Routes><Route path="/admin/*" element={<AdminApp/>}/></Routes></Suspense></LanguageProvider>;
