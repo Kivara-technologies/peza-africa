@@ -28,6 +28,7 @@ export const beaconSchema = z.object({
     categorySlug: z.string().max(60).optional(),
     value: z.number().min(0).max(100_000_000).optional(),
     orderId: z.number().int().positive().optional(),
+    label: z.string().max(60).optional(),
   }),
 });
 
@@ -67,8 +68,13 @@ trackRoutes.post("/", async (c) => {
     const updated = await rows<{ id: string }>(db, sql`update attribution_sessions set last_seen_at = now() where id = ${b.sessionId} and visitor_id = ${b.visitorId} returning id`);
     if (!updated.length) return c.body(null, 204); // unknown visit: its first beacon was lost
     const e = b.event;
-    await db.execute(sql`insert into attribution_events (session_id, type, path, product_id, category_slug, value)
-      values (${b.sessionId}, ${e.type}, ${e.path ?? null}, ${e.productId ?? null}, ${e.categorySlug ?? null}, ${e.value ?? null})`);
+    // "label" only exists after migration 0032, so only clicks name it: other events keep working without it.
+    if (e.type === "click") {
+      await db.execute(sql`insert into attribution_events (session_id, type, path, label) values (${b.sessionId}, 'click', ${e.path ?? null}, ${e.label ?? null})`);
+    } else {
+      await db.execute(sql`insert into attribution_events (session_id, type, path, product_id, category_slug, value)
+        values (${b.sessionId}, ${e.type}, ${e.path ?? null}, ${e.productId ?? null}, ${e.categorySlug ?? null}, ${e.value ?? null})`);
+    }
   } catch (err) {
     if (!isMissingTable(err)) console.error("[track] insert failed:", err instanceof Error ? err.message : err);
   }

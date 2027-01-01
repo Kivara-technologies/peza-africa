@@ -8,6 +8,7 @@ import { trpc } from "@/providers/trpc";
 import { formatK } from "@/lib/money";
 import { campaignLink, SHARE_PLACES, type SharePlace } from "../../../shared/campaignLink";
 import { suggestions } from "../../../shared/suggestions";
+import Visitors from "./Visitors";
 import { Button, Card, Empty, PageHeader, Stat, Table, Tabs } from "./ui";
 
 const RANGES = [{ value: "1", label: "Today" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }];
@@ -123,6 +124,8 @@ export default function Insights() {
           <Bars items={[["Visited", f.visitors], ["Looked at a product", f.viewedProduct], ["Added to cart or tapped WhatsApp", f.interested], ["Started checkout", f.checkout], ["Ordered online", f.ordered]].map(([label, value]) => ({ label: String(label), value: Number(value), note: f.visitors ? `${Math.round((Number(value) / f.visitors) * 100)}%` : undefined }))} />
         </Card>
       </div>
+
+      <div className="mt-4"><Visitors days={days} /></div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <Tabs value={sort} onChange={setSort} options={[{ value: "views", label: "Most viewed" }, { value: "whatsapp", label: "Most asked about" }, { value: "carts", label: "Most added to cart" }, { value: "ignored", label: "Viewed, no interest" }]} />
